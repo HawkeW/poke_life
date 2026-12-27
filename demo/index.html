@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#b8e5ee" />
+    <title>小满日常 · Poke Life</title>
+    <link rel="icon" href="/leaf.svg" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main id="world">
+      <canvas id="room" aria-label="小满的 3D 工位，拖动转动视角，滚轮缩放"></canvas>
+      <div id="dust"></div>
+      <div id="speech" hidden></div>
+      <div id="hotspots"></div>
+      <div id="veil"></div>
+    </main>
+    <header>
+      <button class="paper player" id="player" title="查看成长记录">
+        <span class="portrait" id="portrait"></span>
+        <span class="stats"
+          ><span class="name"><b id="name"></b> <span id="level"></span></span>
+          <span class="meter"
+            ><i data-lucide="star"></i><span><b id="xp"></b></span><small id="points"></small></span
+        ></span>
+      </button>
+      <div class="tools">
+        <button class="paper clock" id="log" title="日常记录">
+          <span id="weather"></span><span><b id="time"></b><small id="date"></small></span>
+        </button>
+        <button id="sound" class="paper circle" aria-label="音乐和音效" title="开关音乐和音效"></button>
+        <button id="settings" class="paper circle" aria-label="设置"><i data-lucide="settings"></i></button>
+      </div>
+    </header>
+    <section class="paper quests" id="quests">
+      <div class="heading">
+        <button id="fold" aria-expanded="true">
+          <i data-lucide="clipboard-check"></i>今日任务<i data-lucide="chevron-up"></i></button
+        ><button id="add" aria-label="添加任务"><i data-lucide="plus"></i></button>
+      </div>
+      <div id="contents">
+        <button id="water" aria-label="喝水打卡">
+          <span><i data-lucide="glass-water"></i>每天八杯水 <b id="count"></b></span>
+          <span id="drops"></span>
+        </button>
+        <div id="tasks"></div>
+        <button id="new" class="link"><i data-lucide="plus"></i>添加待办</button>
+      </div>
+    </section>
+    <div id="notice" hidden role="status"></div>
+    <nav id="actions" aria-label="日常互动">
+      <button id="drink"><span></span><b>喝水</b></button>
+      <button id="write"><span></span><b>记任务</b></button>
+      <button id="rest"><span></span><b>小憩</b></button>
+    </nav>
+    <div id="view">
+      <button id="back" class="paper" hidden>回办公室</button>
+      <button class="paper circle" id="reset" aria-label="复位视角" title="复位视角">
+        <i data-lucide="scan"></i>
+      </button>
+      <button class="paper circle" id="hide" aria-label="隐藏界面" title="隐藏界面">
+        <i data-lucide="eye"></i>
+      </button>
+    </div>
+    <dialog id="modal">
+      <div class="modal-head">
+        <strong id="title"></strong><button id="close" aria-label="关闭"><i data-lucide="x"></i></button>
+      </div>
+      <div id="body"></div>
+    </dialog>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
