@@ -94,7 +94,7 @@ let audio
 let musicGain
 // Keep one audio graph alive while the 3D scenes change.
 async function startMusic() {
-  const response = await fetch('/sunwalk.mp3')
+  const response = await fetch(import.meta.env.BASE_URL + 'sunwalk.mp3')
   if (!response.ok) throw new Error('无法加载背景音乐')
   const source = audio.createBufferSource()
   source.buffer = await audio.decodeAudioData(await response.arrayBuffer())

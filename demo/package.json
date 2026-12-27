@@ -6,7 +6,8 @@
     "dev": "vite --host 127.0.0.1 --port 5173 --strictPort",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test"
+    "test": "node --test",
+    "build:demo": "vite build --base=/poke_life/"
   },
   "dependencies": {
     "three": "0.180.0",

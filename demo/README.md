@@ -26,4 +26,6 @@ Windows 双击本目录的 `start.cmd`。也可以在 `demo/` 目录运行 `npm 
 
 运行 `npm test` 检查每日结算、跨日保留和撤销逻辑。运行 `npm run build` 生成静态站点到 `dist/`。
 
+部署：`npm run build:demo`（`vite build --base=/poke_life/`）输出到 `dist/`；本机 nginx 已把 `https://demos.oncew.com/poke_life/` 指向该目录。
+
 术语见 [CONTEXT.md](../CONTEXT.md)，长期架构决策见 [docs/adr](../docs/adr/)。
