@@ -112,7 +112,28 @@ pub fn task(db: &Connection, id: &str, previous: Option<&Value>, task: &Value) -
     }
     let key = task["id"].as_str().ok_or("无效任务")?;
     if let Some(day) = new {
-        let xp = json!(life_core::tasks::settlement(task)?);
+        let mut xp = json!(life_core::tasks::settlement(task)?);
+        if let Some(previous_day) = old {
+            let slot = format!("task/{previous_day}/{key}");
+            let prior:Option<String>=db.query_row(
+                "SELECT xp FROM grants WHERE slot=? AND reverses IS NULL AND NOT EXISTS(SELECT 1 FROM grants r WHERE r.reverses=grants.event) ORDER BY rowid DESC LIMIT 1",
+                [&slot],|r|r.get(0)).optional().map_err(err)?;
+            let Some(prior) = prior else {
+                return Ok(());
+            };
+            // Moving the canonical completion date reallocates the original
+            // reward. Keep both the original row and its linked correction.
+            let correction = format!("{id}/completion-date");
+            crate::store::Store::append(
+                db,
+                &correction,
+                previous_day,
+                "task-date-correction",
+                &json!({"task":key,"from":previous_day,"to":day}),
+            )?;
+            reverse(db, &correction, &slot)?;
+            xp = serde_json::from_str(&prior).map_err(|e| e.to_string())?;
+        }
         grant(
             db,
             id,
