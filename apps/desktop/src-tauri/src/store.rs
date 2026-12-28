@@ -158,10 +158,40 @@ impl Store {
                 let after = cups + i64::from(delta);
                 data["days"][day]["cups"] = json!(after);
                 crate::ledger::water(db, id, day, cups, after)?;
+                if delta>0 && after==8 && data["souvenir"].is_null(){
+                    let gift=json!({
+                      "grant":id,"rule":"first-eight/1","status":"pending",
+                      "memory":{"id":Uuid::new_v4().to_string(),"day":day},
+                      "item":{"id":Uuid::new_v4().to_string(),"kind":"water-drop","position":"office/desk"}
+                    });
+                    Self::append(db,&Uuid::new_v4().to_string(),day,"souvenir",&gift)?;
+                    data["souvenir"]=gift;
+                }
             }
             Ok(())
         })?;
         Ok(data["days"][day]["cups"].as_i64().unwrap_or(0))
+    }
+
+    pub fn present(&self, grant: &str, skip: bool) -> Result<()> {
+        self.update(|data, db| {
+            let gift = &mut data["souvenir"];
+            if gift["grant"] != grant {
+                return Err("找不到纪念品".into());
+            }
+            if gift["status"] == "pending" {
+                gift["status"] = json!(if skip { "skipped" } else { "seen" });
+                Self::append(
+                    db,
+                    &Uuid::new_v4().to_string(),
+                    &Local::now().date_naive().to_string(),
+                    "presentation",
+                    gift,
+                )?;
+            }
+            Ok(())
+        })?;
+        Ok(())
     }
 
     // Only the room edits tasks. A stale room snapshot must never overwrite tray drinks.
@@ -222,6 +252,36 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn gift_survives_interruption_skip_correction_and_other_days() {
+        for skip in [true, false] {
+            let path = std::env::temp_dir().join(format!("gift-{}.sqlite3", Uuid::new_v4()));
+            let store = Store::open(&path).unwrap();
+            let today = "2026-12-28";
+            for i in 1..=8 {
+                store.water(&i.to_string(), today, 1).unwrap();
+            }
+            let mut gift = store.snapshot().unwrap()["souvenir"].clone();
+            assert_eq!(gift["status"], "pending");
+            assert_eq!(gift["memory"]["day"], today);
+            drop(store);
+            let store = Store::open(&path).unwrap();
+            assert_eq!(store.snapshot().unwrap()["souvenir"], gift);
+            assert!(store.present("invalid", false).is_err());
+            store.present("8", skip).unwrap();
+            store.present("8", !skip).unwrap();
+            gift["status"] = json!(if skip { "skipped" } else { "seen" });
+            store.water("undo", today, -1).unwrap();
+            store.water("redo", today, 1).unwrap();
+            for i in 1..=8 {
+                store.water(&format!("next-{i}"), "2026-12-29", 1).unwrap();
+            }
+            assert_eq!(store.snapshot().unwrap()["souvenir"], gift);
+            assert_eq!(store.grants(0).unwrap().len(), 18);
+            drop(store);
+            std::fs::remove_file(path).unwrap();
+        }
+    }
     #[test]
     fn pet_count_matches_drinks_undo_and_rollover() {
         let store = Store::open(Path::new(":memory:")).unwrap();

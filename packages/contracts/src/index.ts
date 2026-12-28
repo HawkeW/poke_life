@@ -30,6 +30,7 @@ const librarySchema = z.object({
   templates: z.array(templateSchema).optional(),
 })
 export const grantSchema = z.object({
+  source: z.string(),
   seq: z.number().int().positive(),
   event: z.string(),
   day: z.iso.date(),
@@ -58,6 +59,15 @@ export const taskSchema = z.looseObject({
   deleted: z.boolean().optional(),
 })
 export const snapshotSchema = z.object({
+  souvenir: z
+    .object({
+      grant: z.string(),
+      rule: z.literal('first-eight/1'),
+      status: z.enum(['pending', 'seen', 'skipped']),
+      memory: z.object({ id: z.uuid(), day: z.iso.date() }),
+      item: z.object({ id: z.uuid(), kind: z.literal('water-drop'), position: z.literal('office/desk') }),
+    })
+    .optional(),
   library: librarySchema.optional(),
   grants: z.array(grantSchema).optional(),
   started: z.iso.date(),

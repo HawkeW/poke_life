@@ -68,6 +68,7 @@ export function pet(scene: T.Object3D) {
   ball(head, 0xbb5949, 0, -0.088, 0.352, 0.033, 0.024, 0.016)
   return {
     cat,
+    head,
     animate(t: number, petting: boolean) {
       tail.rotation.z = 0.08 + 0.13 * Math.sin(t * 2)
       head.position.y = 0.71 + Math.sin(t * 2) * 0.012 + (petting ? 0.133 : 0)

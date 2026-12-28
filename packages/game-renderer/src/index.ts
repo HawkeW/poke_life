@@ -1,10 +1,21 @@
 import * as T from 'three'
 import { furnish, dailyFlower } from './room.js'
+import { makeSouvenir } from './souvenir.js'
 import { pet, human } from './actors.js'
 import { makePlanet } from './planet.js'
 
 export type Interaction =
-  'cat' | 'drink' | 'exit' | 'person' | 'flower' | 'office' | 'walk' | 'surface' | 'sea' | 'travel'
+  | 'souvenir'
+  | 'cat'
+  | 'drink'
+  | 'exit'
+  | 'person'
+  | 'flower'
+  | 'office'
+  | 'walk'
+  | 'surface'
+  | 'sea'
+  | 'travel'
 export function runWorld(canvas: HTMLCanvasElement, act: (kind: Interaction) => void) {
   const scene = new T.Scene()
   const camera = new T.OrthographicCamera(-6, 6, 4, -4, 0.1, 80)
@@ -44,6 +55,7 @@ export function runWorld(canvas: HTMLCanvasElement, act: (kind: Interaction) => 
     outside = false,
     transition: { start: number; switched: boolean } | null = null
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const souvenir = makeSouvenir(indoor, deskGroup, friend.head, reduced)
   function marker(label: string, obj: T.Object3D, y: number, kind: Interaction, icon: string) {
     const el = document.createElement('button')
     el.className = 'spot ' + kind
@@ -53,6 +65,7 @@ export function runWorld(canvas: HTMLCanvasElement, act: (kind: Interaction) => 
     el.onclick = () => interact(kind)
     document.querySelector<HTMLElement>('#hotspots')!.append(el)
     markers.push([el, obj.localToWorld(new T.Vector3(0, y, 0))])
+    return el
   }
   marker('摸摸小橘', friend.cat, 1.55, 'cat', '<span>♡</span>')
   marker(
@@ -63,6 +76,8 @@ export function runWorld(canvas: HTMLCanvasElement, act: (kind: Interaction) => 
     '<svg viewBox="0 0 24 24"><path fill="#55baf1" d="M12 1C10 5 4 11 4 15a8 8 0 0 0 16 0C20 11 14 5 12 1"/><path d="M8 15q0 3 3 4" stroke="white" stroke-width="2" fill="none" stroke-linecap="round"/></svg>',
   )
   marker('出门', door.frame, 3.18, 'exit', '出门 <span>↗</span>')
+  const keepsake = marker('查看水滴摆件', souvenir.drop, 0.95, 'souvenir', '✦')
+  keepsake.hidden = true
   const seatedHead = avatar.person.localToWorld(new T.Vector3(0, 3.73, 0))
   let az = 0.69,
     alt = 0.51,
@@ -82,7 +97,7 @@ export function runWorld(canvas: HTMLCanvasElement, act: (kind: Interaction) => 
     zoomGoal = 1
   }
   function interact(kind: Interaction) {
-    if (transition) return
+    if (transition || souvenir.playing) return
     if (kind === 'walk') {
       azGoal = planet.center(az)
       return
@@ -163,6 +178,7 @@ export function runWorld(canvas: HTMLCanvasElement, act: (kind: Interaction) => 
     ray.setFromCamera(new T.Vector2((e.clientX / width) * 2 - 1, 1 - (e.clientY / height) * 2), camera)
     if (outside) return planet.pick(ray, click)
     for (const [obj, key] of [
+      [souvenir.drop, 'souvenir'],
       [door.frame, 'exit'],
       [cup, 'drink'],
       [friend.cat, 'cat'],
@@ -233,7 +249,9 @@ export function runWorld(canvas: HTMLCanvasElement, act: (kind: Interaction) => 
       }
     } else {
       avatar.animate(now / 1000, mode)
-      friend.animate(now / 1000, now < petUntil)
+      friend.animate(now / 1000, now < petUntil || souvenir.playing)
+      souvenir.animate(now)
+      keepsake.hidden = !souvenir.drop.visible || souvenir.playing
       cup.visible = mode !== 'drink'
       markers[0][0].classList.toggle('happy', now < petUntil)
       markers[1][0].hidden = !cup.visible
@@ -262,6 +280,13 @@ export function runWorld(canvas: HTMLCanvasElement, act: (kind: Interaction) => 
       renderer.dispose()
     },
     setTime,
+    ownGift() {
+      if (!souvenir.playing) souvenir.drop.visible = true
+    },
+    deliver(done: () => void) {
+      if (!outside && !transition) souvenir.play(done)
+      else done()
+    },
     grow: flower.grow,
     reset,
     show(mode: string, message: string, duration = 2200) {

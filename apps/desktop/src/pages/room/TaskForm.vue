@@ -59,6 +59,10 @@ async function readFile() {
     error.value = '无法读取 JSON，请检查文件格式'
   }
 }
+function remove() {
+  if (task) life.remove(task)
+  emit('close')
+}
 function save() {
   if (!draft.value.title.trim()) return
   if (task) {
@@ -79,7 +83,7 @@ function save() {
   <form @submit.prevent="save">
     <div v-if="!task" class="line">
       <select aria-label="选择模板" @change="select">
-        <option value="">从模板开始</option>
+        <option value="">选择任务模板</option>
         <option v-for="(t, i) in library" :key="i" :value="i">{{ t.title }}</option>
       </select>
       <button type="button" class="link" @click="file?.click()"><FileUp />导入 JSON</button>
@@ -178,18 +182,7 @@ function save() {
     </p>
     <p v-if="error" role="alert">{{ error }}</p>
     <div class="row">
-      <button
-        v-if="task"
-        id="delete"
-        class="secondary danger"
-        type="button"
-        @click="
-          life.remove(task)
-          emit('close')
-        "
-      >
-        删除
-      </button>
+      <button v-if="task" id="delete" class="secondary danger" type="button" @click="remove">删除</button>
       <label v-else><input v-model="remember" type="checkbox" />存为模板（覆盖同名）</label>
       <button class="primary">{{ task ? '保存' : '添加任务' }}</button>
     </div>

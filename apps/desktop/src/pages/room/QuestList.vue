@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, nextTick } from 'vue'
+import { ref, nextTick, watch } from 'vue'
 import { Plus, ClipboardCheck, ChevronUp, GlassWater, Check, Pencil } from 'lucide-vue-next'
 import { goal, taskXP, describeXP } from '@poke-life/game-core'
 import type { Task } from '@poke-life/contracts'
@@ -9,10 +9,16 @@ const life = useLife(),
 const emit = defineEmits<{ edit: [task?: Task]; drink: []; done: [xp: number] }>()
 const logging = ref<Task>()
 const minutes = ref(1)
+watch(
+  () => [life.day, logging.value?.deleted],
+  ([, deleted], [previousDay]) => {
+    if (deleted || life.day !== previousDay) logging.value = undefined
+  },
+)
 function toggle(task: Task) {
   if (task.plan?.mode === 'minutes') {
     logging.value = task
-    minutes.value = task.plan.target - task.plan.value
+    minutes.value = task.done ? -task.plan.value : task.plan.target - task.plan.value
     return
   }
   life.toggle(task)
@@ -72,8 +78,8 @@ defineExpose({
           >
             <span class="check"><Check v-if="task.done" /></span
             ><span class="taskname"
-              >{{ task.title
-              }}<small v-if="task.plan">
+              ><span>{{ task.title }}</span
+              ><small v-if="task.plan">
                 {{ task.plan.series ? '每日' : '支线' }} ·
                 {{
                   task.plan.mode === 'check'

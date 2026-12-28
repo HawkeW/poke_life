@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, nextTick, watch } from 'vue'
-import { Star, Settings, Volume2, VolumeX, Eye, EyeOff, Scan } from 'lucide-vue-next'
+import { Gift, Droplets, Star, Settings, Volume2, VolumeX, Eye, EyeOff, Scan } from 'lucide-vue-next'
 import { goal } from '@poke-life/game-core'
 import { runWorld, type Interaction } from '@poke-life/game-renderer'
 import { portrait, weather, cup, book, rest } from './art'
@@ -14,6 +14,29 @@ const life = useLife(),
 const canvas = ref<HTMLCanvasElement>(),
   dialog = ref<InstanceType<typeof LifeDialog>>(),
   quests = ref<InstanceType<typeof QuestList>>()
+const memory = ref<HTMLDialogElement>()
+const delivering = ref(false)
+function deliver() {
+  if (delivering.value) return
+  memory.value?.close()
+  delivering.value = true
+  const finish = async () => {
+    await life.present(false)
+    delivering.value = false
+    pop(880)
+    memory.value?.showModal()
+  }
+  if (world) {
+    world.show('cat', '小橘带了一份礼物！')
+    world.deliver(finish)
+  } else void finish()
+}
+watch(
+  () => life.state.souvenir,
+  (g) => {
+    if (g) world?.ownGift()
+  },
+)
 const hidden = ref(false),
   error = ref(false)
 const dust = Array.from({ length: 28 }, () => ({
@@ -45,6 +68,7 @@ onMounted(async () => {
   try {
     world = runWorld(canvas.value!, act)
     world.grow(life.stats.cups, goal)
+    if (life.state.souvenir) world.ownGift()
   } catch (e) {
     console.error(e)
     dialog.value?.open('graphics')
@@ -58,7 +82,8 @@ onUnmounted(() => {
 })
 async function act(kind: Interaction | 'rest') {
   life.tick()
-  if (kind === 'drink') {
+  if (kind === 'souvenir') memory.value?.showModal()
+  else if (kind === 'drink') {
     const cups = await life.water()
     if (cups === undefined) return
     world?.show('drink', cups === goal ? '八杯达成！' : '咕噜咕噜～')
@@ -184,6 +209,20 @@ function toggleUI() {
         <EyeOff v-if="hidden" /><Eye v-else />
       </button>
     </div>
+    <aside v-if="life.state.souvenir?.status === 'pending' && !delivering" class="delivery paper">
+      <button id="unwrap" @click="deliver"><Gift />小橘的礼物 · 拆开</button>
+      <button id="skip" @click="life.present(true)">跳过</button>
+    </aside>
+    <dialog v-if="life.state.souvenir" id="keepsake" ref="memory">
+      <Droplets />
+      <h2>第一滴坚持</h2>
+      <small>水滴摆件 · {{ life.state.souvenir.memory.day }}</small>
+      <p>那天，你第一次完成了八杯水的约定。<br />小橘把这颗水滴留在了你的桌上。</p>
+      <div class="row">
+        <button class="secondary" @click="deliver">重看送礼</button
+        ><button class="primary" @click="memory?.close()">收好啦</button>
+      </div>
+    </dialog>
     <LifeDialog ref="dialog" @added="quests?.reveal()" />
   </template>
 </template>

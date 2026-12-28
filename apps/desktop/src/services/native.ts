@@ -45,3 +45,4 @@ export function saveRoom({ library, tasks, name, sound, musicVolume }: Snapshot)
   pending = result.catch(() => {})
   return result
 }
+export const present = (grant: string, skip: boolean) => invoke<void>('present', { grant, skip })

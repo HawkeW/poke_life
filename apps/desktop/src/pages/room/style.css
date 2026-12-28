@@ -415,7 +415,7 @@ small {
   width: 14px;
   height: 14px;
 }
-.done .taskname {
+.done .taskname > span {
   color: #9f9c81;
   text-decoration: line-through;
 }
@@ -836,4 +836,68 @@ dialog summary {
 .entry small {
   display: block;
   color: #846b48;
+}
+.delivery {
+  position: fixed;
+  bottom: 115px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 11px 18px;
+  display: flex;
+  gap: 16px;
+  font-size: 14px;
+}
+.delivery button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.delivery svg {
+  color: #d9744c;
+}
+#skip {
+  font-size: 12px;
+  color: #877452;
+}
+.clean .delivery,
+.travelling .delivery,
+.outdoors .delivery {
+  display: none;
+}
+.spot.souvenir {
+  color: #e49431;
+  font-size: 20px;
+  width: 28px;
+  height: 28px;
+}
+#keepsake {
+  text-align: center;
+}
+#keepsake > svg {
+  width: 60px;
+  height: 60px;
+  color: #329ebf;
+  background: #def2f4;
+  padding: 13px;
+  border-radius: 50%;
+}
+#keepsake h2 {
+  margin: 10px 0 4px;
+}
+#keepsake small {
+  color: #987c51;
+}
+#notice {
+  max-width: 90vw;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+dialog .line .link,
+dialog .row .link {
+  width: auto;
+  margin: 0;
+  padding: 6px;
+}
+#keepsake > svg {
+  margin: 0 auto;
 }

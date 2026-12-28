@@ -14,6 +14,7 @@ test('local midnight resets water, keeps unfinished tasks and lifetime experienc
   s.days[today] = { cups: 8 }
   s.grants = [
     {
+      source: 'task/day/sample',
       seq: 1,
       day: today,
       at: today,
@@ -57,6 +58,7 @@ test('levels keep overflow and do not mix attribute or initial XP into life', ()
   assert.deepEqual(progress('skill', 145, 10), { level: 11, current: 5, needed: 150 })
   const s = newLife()
   const grant = {
+    source: 'task/day/sample',
     seq: 1,
     day: s.started,
     at: s.started,

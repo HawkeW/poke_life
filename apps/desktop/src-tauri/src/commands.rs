@@ -64,3 +64,7 @@ pub(crate) fn water(app: AppHandle, id: String, day: String, delta: i32) -> stor
     );
     Ok(cups)
 }
+#[tauri::command]
+pub(crate) fn present(store: State<Store>, grant: String, skip: bool) -> store::Result<()> {
+    store.present(&grant, skip)
+}

@@ -15,6 +15,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::snapshot,
             commands::grants,
+            commands::present,
             commands::daily_cups,
             commands::save_room,
             commands::water,

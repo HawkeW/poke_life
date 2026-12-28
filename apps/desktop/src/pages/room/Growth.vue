@@ -87,8 +87,12 @@ function submit() {
         ><input v-model="links" type="checkbox" :value="field" />{{ field }}</label
       >
       <div class="row">
-        <small>{{ duplicate ? '此技能已登记' : '' }}</small
-        ><button class="primary" :disabled="!!duplicate || !name.trim()">登记</button>
+        <small>{{ duplicate ? '此技能已登记' : '' }}</small><button
+          class="primary"
+          :disabled="!!duplicate || !name.trim()"
+        >
+          登记
+        </button>
       </div>
     </form>
     <p v-if="!visible.length && !adding">完成关联任务时会发现新技能。你也可以先登记已经掌握的技能。</p>

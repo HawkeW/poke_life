@@ -140,7 +140,7 @@ pub fn task(db: &Connection, id: &str, previous: Option<&Value>, task: &Value) -
 pub fn read(db: &Connection, after: i64) -> Result<Vec<Value>> {
     let mut stmt = db
         .prepare(
-            "SELECT json_object('seq',rowid,'event',event,'day',day,'at',at,'label',label,
+            "SELECT json_object('seq',rowid,'source',slot,'event',event,'day',day,'at',at,'label',label,
         'rule',rule,'xp',json(xp),'reverses',reverses) FROM grants WHERE rowid>? ORDER BY rowid",
         )
         .map_err(err)?;

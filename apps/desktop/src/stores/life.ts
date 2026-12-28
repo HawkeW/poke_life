@@ -50,6 +50,12 @@ export const useLife = defineStore('life', () => {
       .then(async () => {
         const list = (state.value.grants ??= [])
         const entries = await native.readGrants(list.at(-1)?.seq ?? 0)
+        if (
+          !state.value.souvenir &&
+          entries.some((g) => g.source === 'water/' + g.day + '/' + goal && !g.reverses)
+        ) {
+          state.value.souvenir = (await native.readLife()).souvenir
+        }
         const previous = stats.value.level
         const before = knownSkills(library.value.skills, stats.value.totals)
         list.push(...entries)
@@ -60,19 +66,25 @@ export const useLife = defineStore('life', () => {
           if (!old) messages.push('发现新技能 · ' + item.name)
           else if (item.level > old.level) messages.push(item.name + ' 升至 Lv.' + item.level)
         }
-        if (messages.length) notify(messages.join('　'))
+        if (messages.length) notify(messages.join('　'), undo.value)
       })
       .catch(() => notify('成长记录读取失败，请重开小屋'))
     return updates
   }
+  let waterRevision = 0
   const subscription = native.onWater(({ day: key, cups }) => {
     tick()
+    waterRevision++
     state.value.days[key] = { cups }
     if (ready.value) void syncGrants()
   })
   async function init() {
     await subscription
-    state.value = await native.readLife()
+    let revision
+    do {
+      revision = waterRevision
+      state.value = await native.readLife()
+    } while (revision !== waterRevision)
     state.value.library ??= { skills: [] }
     ready.value = true
     if (startDay(state.value, day.value)) save()
@@ -142,6 +154,16 @@ export const useLife = defineStore('life', () => {
     tasks,
     init,
     tick,
+    async present(skip: boolean) {
+      const gift = state.value.souvenir
+      if (!gift || gift.status !== 'pending') return
+      try {
+        await native.present(gift.grant, skip)
+        gift.status = skip ? 'skipped' : 'seen'
+      } catch {
+        notify('送礼进度未保存，请重试')
+      }
+    },
     save,
     water,
     create,
