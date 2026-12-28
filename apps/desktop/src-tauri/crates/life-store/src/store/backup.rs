@@ -155,6 +155,69 @@ fn validate(snapshot: &Value) -> Result<()> {
     }
     Ok(())
 }
+// Sync only owns post-binding cups. Legacy migration and local-only water are
+// an additive baseline, not missing server events. Older ignored targeted undos
+// were logged as plain -1 without their target, so retain a conservative range.
+fn validate_water(
+    db: &Connection,
+    snapshot: &Value,
+    projected: std::collections::BTreeMap<String, life_core::Day>,
+) -> Result<()> {
+    let migration: i64 = db
+        .query_row(
+            "SELECT COALESCE(MAX(rowid),0) FROM events WHERE kind='migration'",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(err)?;
+    let mut bounds = std::collections::BTreeMap::<String, (i64, i64)>::new();
+    let mut stmt = db
+        .prepare("SELECT local_day,payload FROM events WHERE kind='migration'")
+        .map_err(err)?;
+    for row in stmt
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+        .map_err(err)?
+    {
+        let (day, raw) = row.map_err(err)?;
+        let slot: String = serde_json::from_str(&raw).map_err(|_| invalid())?;
+        if slot.starts_with(&format!("water/{day}/")) {
+            let range = bounds.entry(day).or_default();
+            range.0 += 1;
+            range.1 += 1;
+        }
+    }
+    let mut stmt = db.prepare("SELECT local_day,payload FROM events WHERE kind='water' AND rowid>? AND id NOT IN (SELECT id FROM water_ops)").map_err(err)?;
+    for row in stmt
+        .query_map([migration], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })
+        .map_err(err)?
+    {
+        let (day, raw) = row.map_err(err)?;
+        let delta: i64 = serde_json::from_str(&raw).map_err(|_| invalid())?;
+        let range = bounds.entry(day).or_default();
+        match delta {
+            1 => {
+                range.0 += 1;
+                range.1 += 1;
+            }
+            -1 => range.0 -= 1,
+            _ => return Err(invalid()),
+        }
+    }
+    for (day, state) in projected {
+        let range = bounds.entry(day).or_default();
+        range.0 += state.count();
+        range.1 += state.count();
+    }
+    for (day, (min, max)) in bounds {
+        let cups = snapshot["days"][&day]["cups"].as_i64().unwrap_or(0);
+        if cups < min.max(0) || cups > max.max(0) {
+            return Err("备份杯数与历史记录及待上传操作不一致".into());
+        }
+    }
+    Ok(())
+}
 fn validate_candidate(candidate: &Store) -> Result<()> {
     let snapshot = candidate.snapshot()?;
     validate(&snapshot)?;
@@ -162,6 +225,7 @@ fn validate_candidate(candidate: &Store) -> Result<()> {
     let (gift, confirmed, projected) = {
         let db = candidate.0.lock().map_err(|e| e.to_string())?;
         let mut days = std::collections::BTreeMap::<String, life_core::Day>::new();
+        let mut projected_days = std::collections::BTreeMap::<String, life_core::Day>::new();
         let mut gift = None;
         let mut cursor = 0;
         let mut stmt = db
@@ -183,6 +247,10 @@ fn validate_candidate(candidate: &Store) -> Result<()> {
             if id != event.id.to_string() || day != event.day.to_string() {
                 return Err(invalid());
             }
+            projected_days
+                .entry(day.clone())
+                .or_default()
+                .apply(&event, &mut None);
             if let Some(seq) = seq {
                 if seq != cursor + 1 {
                     return Err(invalid());
@@ -191,6 +259,7 @@ fn validate_candidate(candidate: &Store) -> Result<()> {
                 days.entry(day).or_default().apply(&event, &mut gift);
             }
         }
+        validate_water(&db, &snapshot, projected_days)?;
         let mut confirmed = life_core::tasks::TaskWorld::default();
         let mut pending = Vec::new();
         let mut cursor = 0;

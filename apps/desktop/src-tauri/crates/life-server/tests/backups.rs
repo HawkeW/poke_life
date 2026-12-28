@@ -3,6 +3,80 @@ use life_sync::{client::Remote, Login};
 use serde_json::{json, Value};
 use std::path::Path;
 use uuid::Uuid;
+
+#[test]
+fn legacy_and_prebinding_cups_are_preserved_alongside_pending_water_and_ignored_undos() {
+    let dir = tempfile::tempdir().unwrap();
+    let source_path = dir.path().join("legacy.db");
+    let old_day = "2026-12-28";
+    let day = "2026-12-29";
+    let db = rusqlite::Connection::open(&source_path).unwrap();
+    db.execute_batch("CREATE TABLE snapshot(singleton INTEGER PRIMARY KEY,body TEXT NOT NULL); PRAGMA user_version=1;").unwrap();
+    db.execute(
+        "INSERT INTO snapshot VALUES(1,?)",
+        [
+            json!({"name":"旧存档","started":old_day,"days":{old_day:{"cups":9}},"tasks":[]})
+                .to_string(),
+        ],
+    )
+    .unwrap();
+    drop(db);
+    let source = Store::open(&source_path).unwrap();
+    for _ in 0..3 {
+        source.water(&Uuid::new_v4().to_string(), day, 1).unwrap();
+    }
+    source.water(&Uuid::new_v4().to_string(), day, -1).unwrap();
+    let unbound_backup = dir.path().join("unbound.sqlite3");
+    source.backup(&unbound_backup).unwrap();
+    let restored = Store::open(&dir.path().join("restored.db")).unwrap();
+    restored.restore(&unbound_backup).unwrap();
+    assert_eq!(
+        restored.snapshot().unwrap()["days"],
+        source.snapshot().unwrap()["days"]
+    );
+    source
+        .bind(
+            "https://example.org".into(),
+            life_sync::Session {
+                account: Uuid::new_v4(),
+                device: Uuid::new_v4(),
+                username: "owner".into(),
+                token: "isolated-test".into(),
+            },
+        )
+        .unwrap();
+    let target = Uuid::new_v4();
+    source.water(&target.to_string(), day, 1).unwrap();
+    source.water(&Uuid::new_v4().to_string(), day, 1).unwrap();
+    // Older local logs retain an ineffective targeted undo as plain -1.
+    source
+        .water_target(&Uuid::new_v4().to_string(), day, -1, Some(Uuid::new_v4()))
+        .unwrap();
+    assert_eq!(source.snapshot().unwrap()["days"][day]["cups"], 4);
+    source
+        .water_target(&Uuid::new_v4().to_string(), day, -1, Some(target))
+        .unwrap();
+    let backup = dir.path().join("pending.sqlite3");
+    source.backup(&backup).unwrap();
+    assert_eq!(
+        Store::preview_backup(&backup).unwrap()["days"][day]["cups"],
+        3
+    );
+    restored.restore(&backup).unwrap();
+    assert_eq!(restored.snapshot().unwrap()["days"][old_day]["cups"], 9);
+    assert_eq!(restored.snapshot().unwrap()["days"][day]["cups"], 3);
+    assert_eq!(restored.grants(0).unwrap(), source.grants(0).unwrap());
+    assert_eq!(
+        restored.batch().unwrap().events,
+        source.batch().unwrap().events
+    );
+    assert_eq!(
+        restored.batch().unwrap().cursor,
+        source.batch().unwrap().cursor
+    );
+    assert_eq!(restored.pending().unwrap(), 3);
+}
+
 #[tokio::test]
 async fn restored_backup_keeps_world_cursors_and_pending_ids_but_not_device_tokens_or_preferences()
 {
@@ -69,6 +143,24 @@ async fn restored_backup_keeps_world_cursors_and_pending_ids_but_not_device_toke
         .await
         .unwrap();
     let restored = Store::open(&dir.path().join("restored.db")).unwrap();
+    let inconsistent = dir.path().join("inconsistent.sqlite3");
+    std::fs::copy(&backup, &inconsistent).unwrap();
+    let db = rusqlite::Connection::open(&inconsistent).unwrap();
+    let raw: String = db
+        .query_row("SELECT body FROM snapshot WHERE singleton=1", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    let mut edited: Value = serde_json::from_str(&raw).unwrap();
+    assert_eq!(edited["days"][day]["cups"], 9);
+    edited["days"][day]["cups"] = json!(99);
+    db.execute("UPDATE snapshot SET body=?", [edited.to_string()])
+        .unwrap();
+    drop(db);
+    let before = restored.snapshot().unwrap();
+    assert!(Store::preview_backup(&inconsistent).is_err());
+    assert!(restored.restore(&inconsistent).is_err());
+    assert_eq!(restored.snapshot().unwrap(), before);
     restored
         .set_device("sound", json!({"sound":false,"musicVolume":17}))
         .unwrap();
