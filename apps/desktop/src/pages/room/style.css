@@ -815,3 +815,25 @@ dialog .link {
     transition: none !important;
   }
 }
+dialog.wide {
+  width: min(490px, 94vw);
+}
+dialog {
+  max-height: 88dvh;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+dialog summary {
+  cursor: pointer;
+  color: var(--green);
+  font-size: 14px;
+  margin: 12px 0;
+}
+.entry {
+  overflow-wrap: anywhere;
+  margin: 8px 0;
+}
+.entry small {
+  display: block;
+  color: #846b48;
+}

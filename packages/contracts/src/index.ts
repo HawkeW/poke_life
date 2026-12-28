@@ -1,5 +1,14 @@
 import { z } from 'zod'
 export const attributes = ['工作', '健康', '学识', '创造', '社交', '生活'] as const
+export type Attribute = (typeof attributes)[number]
+export const skillSchema = z.object({
+  id: z.uuid(),
+  name: z.string().trim().min(1).max(32),
+  initial: z.number().int().min(1).max(9999).optional(),
+  fields: z.array(z.enum(attributes)),
+})
+export type Skill = z.infer<typeof skillSchema>
+const librarySchema = z.object({ skills: z.array(skillSchema) })
 export const grantSchema = z.object({
   seq: z.number().int().positive(),
   event: z.string(),
@@ -20,6 +29,7 @@ export const taskSchema = z.looseObject({
   deleted: z.boolean().optional(),
 })
 export const snapshotSchema = z.object({
+  library: librarySchema.optional(),
   grants: z.array(grantSchema).optional(),
   started: z.iso.date(),
   name: z.string(),
@@ -36,6 +46,6 @@ export const waterEventSchema = z.object({
 export type WaterEvent = z.infer<typeof waterEventSchema>
 export type Snapshot = z.infer<typeof snapshotSchema>
 export type Task = z.infer<typeof taskSchema>
-export type RoomUpdate = Pick<Snapshot, 'tasks' | 'name' | 'sound'> & { volume: number }
+export type RoomUpdate = Pick<Snapshot, 'tasks' | 'library' | 'name' | 'sound'> & { volume: number }
 export const reminderSchema = z.enum(['water', 'rest'])
 export type Reminder = z.infer<typeof reminderSchema>

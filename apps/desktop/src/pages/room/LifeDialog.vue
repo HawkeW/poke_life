@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, nextTick } from 'vue'
+import Growth from './Growth.vue'
+import { describeXP } from '@poke-life/game-core'
 import { X } from 'lucide-vue-next'
 import type { Task } from '@poke-life/contracts'
 import { useLife } from '../../stores/life'
@@ -27,6 +29,12 @@ const title = computed(() =>
 )
 const days = computed(() => {
   const keys = new Set([life.day, ...Object.keys(life.state.days)])
+  const entries = new Map<string, NonNullable<typeof life.state.grants>>()
+  for (const grant of life.state.grants ?? []) {
+    keys.add(grant.day)
+    if (!entries.has(grant.day)) entries.set(grant.day, [])
+    entries.get(grant.day)!.push(grant)
+  }
   const completed = new Map<string, Task[]>()
   for (const task of life.state.tasks) {
     if (!task.done || task.deleted) continue
@@ -38,7 +46,12 @@ const days = computed(() => {
   return [...keys]
     .sort()
     .reverse()
-    .map((key) => ({ key, cups: life.state.days[key]?.cups ?? 0, tasks: completed.get(key) ?? [] }))
+    .map((key) => ({
+      key,
+      entries: entries.get(key)?.reverse() ?? [],
+      cups: life.state.days[key]?.cups ?? 0,
+      tasks: completed.get(key) ?? [],
+    }))
 })
 async function open(which: keyof typeof titles, task?: Task) {
   life.tick()
@@ -72,7 +85,12 @@ function outside(e: MouseEvent) {
 }
 </script>
 <template>
-  <dialog id="modal" ref="dialog" @click.self="outside">
+  <dialog
+    id="modal"
+    :class="{ wide: page === 'growth' || page === 'journal' }"
+    ref="dialog"
+    @click.self="outside"
+  >
     <div class="modal-head">
       <strong id="title">{{ title }}</strong><button id="close" aria-label="关闭" @click="dialog?.close()">
         <X />
@@ -116,19 +134,7 @@ function outside(e: MouseEvent) {
         <p>进度保存在这台电脑中。点击时钟查看每日记录。</p>
       </template>
       <template v-else-if="page === 'growth'">
-        <div class="row">
-          等级 {{ life.stats.level
-          }}<span>距升级还有 {{ life.stats.needed - life.stats.current }} 经验</span>
-        </div>
-        <div class="row">
-          今日获得<span>{{ life.stats.todayXP }} 经验</span>
-        </div>
-        <div class="row">
-          健康 · 喝水<span>{{ life.stats.health }} 经验</span>
-        </div>
-        <div class="row">
-          工作<span>{{ life.stats.work }} 经验</span>
-        </div>
+        <Growth />
         <button id="history" class="link" @click="open('journal')">查看日常记录</button>
       </template>
       <template v-else-if="page === 'journal'">
@@ -138,6 +144,14 @@ function outside(e: MouseEvent) {
             }}<span>{{ day.cups }} 杯水 · {{ day.tasks.length }} 件完成</span>
           </div>
           <p v-for="task in day.tasks" :key="task.id">✓ {{ task.title }}</p>
+          <details v-if="day.entries.length" :open="day.key === life.day">
+            <summary>经验明细 · {{ day.entries.length }} 笔</summary>
+            <p v-for="entry in day.entries" :key="entry.event" class="entry">
+              {{ entry.rule === 'v0.2' ? '旧存档' : entry.at.slice(11, 16) }}　{{
+                entry.reverses ? '撤销 · ' : ''
+              }}{{ entry.label }} <small>{{ describeXP(entry.xp, life.library.skills) }}</small>
+            </p>
+          </details>
           <button v-if="day.key === life.day && day.cups" class="link" @click="life.undoDrink(day.key)">
             撤销今天的一杯
           </button>

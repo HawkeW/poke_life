@@ -36,6 +36,7 @@ pub(crate) fn save_room(
     app: AppHandle,
     store: State<Store>,
     tasks: Vec<Task>,
+    library: Value,
     name: String,
     sound: bool,
     volume: u8,
@@ -45,7 +46,7 @@ pub(crate) fn save_room(
         .map(serde_json::to_value)
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
-    if store.save_room(tasks, name, sound, volume)? {
+    if store.save_room(tasks, name, sound, volume, library)? {
         let _ = app.emit_to("pet", "task-completed", ());
     }
     Ok(())

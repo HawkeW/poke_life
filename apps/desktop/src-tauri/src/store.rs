@@ -171,6 +171,7 @@ impl Store {
         name: String,
         sound: bool,
         volume: u8,
+        library: Value,
     ) -> Result<bool> {
         let mut completed = false;
         self.update(|data, db| {
@@ -196,6 +197,13 @@ impl Store {
             }
             if data["name"] != name {
                 Self::append(db, &Uuid::new_v4().to_string(), &day, "name", &json!(name))?;
+            }
+            if !library["skills"].is_array() {
+                return Err("无效技能库".into());
+            }
+            if data["library"] != library {
+                Self::append(db, &Uuid::new_v4().to_string(), &day, "library", &library)?;
+                data["library"] = library.clone();
             }
             data["name"] = json!(name);
             data["tasks"] = Value::Array(tasks);
@@ -232,7 +240,7 @@ mod tests {
         let store = Store::open(Path::new(":memory:")).unwrap();
         let save = |task: Value| {
             store
-                .save_room(vec![task], "小满".into(), true, 30)
+                .save_room(vec![task], "小满".into(), true, 30, json!({"skills":[]}))
                 .unwrap()
         };
         let mut task = json!({"id":"a","done":null});
@@ -253,13 +261,21 @@ mod tests {
         {
             let store = Store::open(&path).unwrap();
             store
-                .save_room(vec![task.clone()], "满满".into(), false, 25)
+                .save_room(
+                    vec![task.clone()],
+                    "满满".into(),
+                    false,
+                    25,
+                    json!({"skills":[]}),
+                )
                 .unwrap();
             store.water("a", "2026-12-28", 1).unwrap();
             store.water("b", "2026-12-28", 1).unwrap();
             store.water("c", "2026-12-28", -1).unwrap();
             let invalid = vec![json!({"id":"t2"}), json!({})];
-            assert!(store.save_room(invalid, "新名字".into(), true, 0).is_err());
+            assert!(store
+                .save_room(invalid, "新名字".into(), true, 0, json!({"skills":[]}))
+                .is_err());
         }
         {
             let store = Store::open(&path).unwrap();
@@ -272,7 +288,7 @@ mod tests {
             let events: i64 = db
                 .query_row("SELECT count(*) FROM events", [], |r| r.get(0))
                 .unwrap();
-            assert_eq!(events, 5);
+            assert_eq!(events, 6);
         }
         std::fs::remove_file(path).unwrap();
     }
@@ -290,6 +306,7 @@ mod tests {
             "小满".into(),
             false,
             7,
+            json!({"skills":[]}),
         )
         .unwrap();
         let s = a.snapshot().unwrap();
@@ -301,7 +318,7 @@ mod tests {
         assert_eq!(
             db.query_row("SELECT count(*) FROM events", [], |r| r.get::<_, i32>(0))
                 .unwrap(),
-            2
+            3
         );
     }
 }

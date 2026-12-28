@@ -1,4 +1,4 @@
-import type { Snapshot } from '@poke-life/contracts'
+import type { Snapshot, Skill, Attribute } from '@poke-life/contracts'
 export const goal = 8
 export const waterXP = 5
 export const taskXP = 15
@@ -51,4 +51,40 @@ export function addTask(s: Snapshot, key: string, text: string) {
 export function toggleTask(s: Snapshot, key: string, id: string) {
   const task = s.tasks.find((t) => t.id === id)
   if (task && !task.deleted && (!task.done || task.done === key)) task.done = task.done ? null : key
+}
+export function findSkill(skills: Skill[], name: string) {
+  const key = (s: string) => s.trim().normalize('NFKC').toLowerCase()
+  return skills.find((skill) => key(skill.name) === key(name))
+}
+
+export function register(skills: Skill[], name: string, fields: Attribute[], initial?: number) {
+  let skill = findSkill(skills, name)
+  if (!skill) {
+    skill = { id: crypto.randomUUID(), name: name.trim(), fields: [] }
+    skills.push(skill)
+  }
+  if (initial !== undefined) skill.initial ??= initial
+  skill.fields = [...new Set([...skill.fields, ...fields])]
+  return skill
+}
+
+export function knownSkills(skills: Skill[], totals: Map<string, number>) {
+  return skills.flatMap((skill) => {
+    const xp = totals.get('skill/' + skill.id) ?? 0
+    if (!skill.initial && xp <= 0) return []
+    return [{ ...skill, xp, ...progress('skill', xp, skill.initial) }]
+  })
+}
+export function describeXP(xp: Record<string, number>, skills: Skill[]) {
+  return Object.entries(xp)
+    .map(([key, amount]) => {
+      const name =
+        key === 'life'
+          ? '人生'
+          : key.startsWith('skill/')
+            ? (skills.find((s) => s.id === key.slice(6))?.name ?? '技能')
+            : key
+      return name + ' ' + (amount >= 0 ? '+' : '') + amount
+    })
+    .join(' · ')
 }

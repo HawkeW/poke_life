@@ -33,8 +33,14 @@ export const onWater = (fn: (event: WaterEvent) => void) =>
 
 // Snapshot each edit before queuing it. Never overwrite water from another window.
 let pending = Promise.resolve()
-export function saveRoom({ tasks, name, sound, musicVolume }: Snapshot) {
-  const update: RoomUpdate = { tasks: JSON.parse(JSON.stringify(tasks)), name, sound, volume: musicVolume }
+export function saveRoom({ library, tasks, name, sound, musicVolume }: Snapshot) {
+  const update: RoomUpdate = {
+    library: JSON.parse(JSON.stringify(library ?? { skills: [] })),
+    tasks: JSON.parse(JSON.stringify(tasks)),
+    name,
+    sound,
+    volume: musicVolume,
+  }
   const result = pending.then(() => invoke<void>('save_room', update))
   pending = result.catch(() => {})
   return result
