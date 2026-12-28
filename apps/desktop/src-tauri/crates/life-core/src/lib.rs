@@ -25,7 +25,11 @@ pub struct Event {
 pub enum Action {
     Drink,
     Undo(Uuid),
-    Present { skip: bool },
+    Present {
+        skip: bool,
+        #[serde(default)]
+        grant: Option<Uuid>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,6 +37,12 @@ pub struct Gift {
     pub grant: Uuid,
     pub day: NaiveDate,
     pub skipped: Option<bool>,
+    // Older saved gifts were all earned. A pending presentation is not a grant.
+    #[serde(default = "earned_by_default")]
+    pub earned: bool,
+}
+fn earned_by_default() -> bool {
+    true
 }
 
 #[derive(Default, Debug, Serialize, Deserialize)]
@@ -46,19 +56,33 @@ impl Day {
         match event.action {
             Action::Drink => {
                 self.active.push(event.id);
-                if self.count() == GOAL && gift.is_none() {
+                if self.count() == GOAL && gift.as_ref().is_none_or(|g| !g.earned) {
+                    let skipped = gift.as_ref().and_then(|g| g.skipped);
                     *gift = Some(Gift {
                         grant: event.id,
                         day: event.day,
-                        skipped: None,
+                        skipped,
+                        earned: true,
                     });
                 }
             }
             Action::Undo(target) => self.active.retain(|id| *id != target),
-            Action::Present { skip } => {
-                if let Some(g) = gift {
-                    g.skipped.get_or_insert(skip);
+            Action::Present { skip, grant } => {
+                // Legacy events without a reward reference keep their original
+                // replay result, so an existing canonical stream stays valid.
+                if gift.is_none() && grant.is_none() {
+                    return;
                 }
+                // All local first-eight candidates map to one account reward.
+                // Keep the intent even when an earlier concurrent undo means
+                // the canonical stream has not reached the goal yet.
+                let g = gift.get_or_insert(Gift {
+                    grant: grant.unwrap_or(event.id),
+                    day: event.day,
+                    skipped: None,
+                    earned: false,
+                });
+                g.skipped.get_or_insert(skip);
             }
         }
     }

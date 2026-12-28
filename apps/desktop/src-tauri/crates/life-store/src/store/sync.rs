@@ -105,7 +105,10 @@ pub(super) fn queue_presentation(db: &Connection, gift: &Value, skip: bool) -> R
             id: Uuid::new_v4(),
             day: decode(&gift["memory"]["day"].to_string())?,
             at: Local::now().fixed_offset(),
-            action: Action::Present { skip },
+            action: Action::Present {
+                skip,
+                grant: Some(decode(&gift["grant"].to_string())?),
+            },
         },
     )
 }
@@ -272,9 +275,9 @@ fn merge(db: &Connection, data: &mut Value, device: Uuid, page: &Page) -> Result
         seq = change.seq;
     }
     put(db, "syncGift", &gift)?;
-    if let Some(g) =
-        gift.filter(|_| data["souvenir"].is_null() || data["souvenir"]["rule"] == "first-eight/1")
-    {
+    if let Some(g) = gift.filter(|g| {
+        g.earned && (data["souvenir"].is_null() || data["souvenir"]["rule"] == "first-eight/1")
+    }) {
         if Store::get(db, "legacyGift")?.is_some() {
             return Ok(changed);
         }

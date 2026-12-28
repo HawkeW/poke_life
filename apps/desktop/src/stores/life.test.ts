@@ -83,3 +83,27 @@ test('remote water refreshes the room without replaying old celebrations or repl
   expect(life.state.tasks[0].title).toBe('读书')
   expect(life.notice).toBe('')
 })
+
+test('a delayed remote snapshot cannot replace a newer local drink', async () => {
+  vi.stubGlobal('window', { clearTimeout: () => {}, setTimeout: () => 1 })
+  setActivePinia(createPinia())
+  const initial = newLife()
+  const day = initial.started
+  let release: (snapshot: Snapshot) => void = () => {}
+  const delayed = new Promise<Snapshot>((resolve) => {
+    release = resolve
+  })
+  vi.mocked(native.readLife)
+    .mockResolvedValueOnce(initial)
+    .mockReturnValueOnce(delayed)
+    .mockResolvedValue({ ...initial, days: { [day]: { cups: 3 } } })
+  const life = useLife()
+  await life.init()
+  vi.mocked(native.onWaterSynced).mock.calls[0][0]()
+  await vi.waitFor(() => expect(native.readLife).toHaveBeenCalledTimes(2))
+  vi.mocked(native.onWater).mock.calls[0][0]({ day, cups: 3, delta: 1 })
+  release({ ...initial, days: { [day]: { cups: 2 } } })
+  await vi.waitFor(() => expect(native.readGrants).toHaveBeenCalled())
+  expect(life.state.days[day]?.cups).toBe(3)
+  life.$dispose()
+})

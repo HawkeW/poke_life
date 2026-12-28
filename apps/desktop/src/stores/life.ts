@@ -45,12 +45,21 @@ export const useLife = defineStore('life', () => {
     }
   }
   let updates = Promise.resolve()
+  async function readCurrentLife() {
+    let revision: number
+    let snapshot: Awaited<ReturnType<typeof native.readLife>>
+    do {
+      revision = externalRevision
+      snapshot = await native.readLife()
+    } while (revision !== externalRevision)
+    return snapshot
+  }
   function syncGrants(reloadTasks = false, remote = false) {
     updates = updates
       .then(async () => {
         const list = (state.value.grants ??= [])
         const cursor = list.at(-1)?.seq ?? 0
-        const snapshot = reloadTasks || remote ? await native.readLife() : undefined
+        const snapshot = reloadTasks || remote ? await readCurrentLife() : undefined
         const entries = snapshot
           ? (snapshot.grants ?? []).filter((g) => g.seq > cursor)
           : await native.readGrants(cursor)

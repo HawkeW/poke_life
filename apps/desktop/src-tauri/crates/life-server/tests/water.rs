@@ -273,3 +273,131 @@ async fn reconnect_keeps_local_days_separate_and_rejects_changed_retries_atomica
     assert_eq!(unchanged.changes[1].event, history.changes[1].event);
     server.abort();
 }
+
+#[tokio::test]
+async fn watched_offline_gift_converges_after_an_earlier_undo_delays_the_goal() {
+    for skip in [false, true] {
+        delayed_gift(skip).await;
+    }
+}
+
+async fn delayed_gift(skip: bool) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("server.db");
+    let password = Uuid::new_v4().to_string();
+    life_server::add_user(&path, "owner", &password).unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let app = life_server::router(&path).unwrap();
+    let mut server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let remote = Remote::new(&url).unwrap();
+    let a_session = remote
+        .login(Login {
+            username: "owner".into(),
+            password,
+        })
+        .await
+        .unwrap();
+    let b_session = remote
+        .pair(remote.code(&a_session.token).await.unwrap().code)
+        .await
+        .unwrap();
+    let a_path = dir.path().join("a.db");
+    let a = Store::open(&a_path).unwrap();
+    let b = Store::open(Path::new(":memory:")).unwrap();
+    a.bind(url.clone(), a_session.clone()).unwrap();
+    b.bind(url.clone(), b_session.clone()).unwrap();
+    for _ in 0..7 {
+        sip(&a);
+    }
+    flush(&remote, &a, &a_session).await;
+    flush(&remote, &b, &b_session).await;
+    sip(&a);
+    let grant = a.snapshot().unwrap()["souvenir"]["grant"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    a.present(&grant, skip).unwrap();
+    b.water(&Uuid::new_v4().to_string(), DATE, -1).unwrap();
+    flush(&remote, &b, &b_session).await;
+    drop(a);
+    let a = Store::open(&a_path).unwrap();
+    // The server commits the offline presentation, then the response is lost.
+    remote
+        .exchange(&a_session.token, &a.batch().unwrap())
+        .await
+        .unwrap();
+    flush(&remote, &a, &a_session).await;
+    flush(&remote, &b, &b_session).await;
+    assert_eq!(cups(&b), 7);
+    assert!(b.snapshot().unwrap()["souvenir"].is_null());
+    server.abort();
+    let _ = server.await;
+    let listener = tokio::net::TcpListener::bind(url.trim_start_matches("http://"))
+        .await
+        .unwrap();
+    let app = life_server::router(&path).unwrap();
+    server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    sip(&b);
+    flush(&remote, &b, &b_session).await;
+    flush(&remote, &a, &a_session).await;
+    flush(&remote, &a, &a_session).await;
+    let gift = a.snapshot().unwrap()["souvenir"].clone();
+    assert_eq!(gift["status"], if skip { "skipped" } else { "seen" });
+    assert_eq!(gift, b.snapshot().unwrap()["souvenir"]);
+    assert_eq!(total(&a, "life"), 50);
+    assert_eq!(total(&b, "life"), 50);
+    server.abort();
+}
+
+#[test]
+fn failed_first_binding_rolls_back_save_version_and_device_state() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("save.db");
+    let store = Store::open(&path).unwrap();
+    store.water("legacy", DATE, 1).unwrap();
+    store
+        .set_device("sound", serde_json::json!({"sound":false,"musicVolume":17}))
+        .unwrap();
+    let before = store.snapshot().unwrap();
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute_batch("CREATE TRIGGER reject_binding BEFORE INSERT ON device WHEN NEW.key='binding' BEGIN SELECT RAISE(ABORT,'fixture failure'); END;").unwrap();
+    assert!(store
+        .bind(
+            "https://example.org".into(),
+            Session {
+                account: Uuid::new_v4(),
+                username: "owner".into(),
+                device: Uuid::new_v4(),
+                token: "test".into(),
+            }
+        )
+        .is_err());
+    assert!(store.binding().unwrap().is_none());
+    assert_eq!(store.snapshot().unwrap(), before);
+    assert_eq!(
+        db.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        2
+    );
+    assert_eq!(store.pending().unwrap(), 0);
+}
+
+#[test]
+fn legacy_gifts_and_unreferenced_presentations_keep_their_replay_result() {
+    let grant = Uuid::new_v4();
+    let gift: life_core::Gift = serde_json::from_value(serde_json::json!({
+        "grant":grant,"day":DATE,"skipped":false
+    }))
+    .unwrap();
+    assert!(gift.earned);
+    let legacy: life_core::Event = serde_json::from_value(serde_json::json!({
+        "id":Uuid::new_v4(),"day":DATE,"at":"2026-12-28T10:00:00+08:00",
+        "action":{"present":{"skip":false}}
+    }))
+    .unwrap();
+    let mut state = life_core::Day::default();
+    let mut gift = None;
+    state.apply(&legacy, &mut gift);
+    assert!(gift.is_none());
+}

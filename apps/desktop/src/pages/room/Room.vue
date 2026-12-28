@@ -9,6 +9,7 @@ import { useAudio } from './useAudio'
 import { android, syncNow } from '../../services/native'
 import LifeDialog from './LifeDialog.vue'
 import QuestList from './QuestList.vue'
+import { startRoomLifecycle } from './lifecycle'
 
 const life = useLife(),
   pop = useAudio()
@@ -47,7 +48,9 @@ const dust = Array.from({ length: 28 }, () => ({
   aspectRatio: 1,
   animationDelay: -Math.random() * 7 + 's',
 }))
-let world: ReturnType<typeof runWorld> | undefined, clock: number
+let world: ReturnType<typeof runWorld> | undefined
+let lifecycle: ReturnType<typeof startRoomLifecycle> | undefined
+let mounted = false
 watch(
   () => life.stats.cups,
   (cups) => world?.grow(cups, goal),
@@ -56,21 +59,17 @@ watch(
   () => life.now,
   (time) => world?.setTime(time),
 )
-function visibility() {
-  life.tick()
-  if (android) void syncNow(!document.hidden)
-}
 onMounted(async () => {
+  mounted = true
+  lifecycle = startRoomLifecycle(life.init, life.tick, android ? syncNow : undefined)
   try {
-    await life.init()
+    await lifecycle.ready
   } catch {
     error.value = true
     return
   }
   await nextTick()
-  clock = window.setInterval(life.tick, 10000)
-  window.addEventListener('focus', life.tick)
-  document.addEventListener('visibilitychange', visibility)
+  if (!mounted) return
   try {
     world = runWorld(canvas.value!, act)
     world.grow(life.stats.cups, goal)
@@ -81,9 +80,8 @@ onMounted(async () => {
   }
 })
 onUnmounted(() => {
-  window.clearInterval(clock)
-  window.removeEventListener('focus', life.tick)
-  document.removeEventListener('visibilitychange', visibility)
+  mounted = false
+  lifecycle?.stop()
   world?.dispose()
   document.body.classList.remove('clean', 'outdoors', 'travelling')
 })

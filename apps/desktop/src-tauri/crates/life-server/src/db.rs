@@ -171,6 +171,23 @@ pub fn sync(db: &mut Connection, key: &[u8], batch: Batch) -> Result<(String, bo
                 return Err(Error::Invalid);
             }
         }
+        if let Action::Present {
+            grant: Some(target),
+            ..
+        } = event.action
+        {
+            let source: Option<String> = tx
+                .query_row(
+                    "SELECT body FROM changes WHERE owner=? AND event=?",
+                    params![owner, target.to_string()],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let drink: Change = serde_json::from_str(&source.ok_or(Error::Invalid)?)?;
+            if drink.event.action != Action::Drink || drink.event.day != event.day {
+                return Err(Error::Invalid);
+            }
+        }
         state.apply(&event, &mut gift);
         seq += 1;
         let change = Change {

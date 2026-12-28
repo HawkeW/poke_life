@@ -15,12 +15,21 @@ use std::{
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::Notify;
 
-#[derive(Default)]
 pub struct Worker {
     wake: Notify,
     inactive: AtomicBool,
     status: Mutex<Progress>,
     login: tokio::sync::Mutex<()>,
+}
+impl Default for Worker {
+    fn default() -> Self {
+        Self {
+            wake: Notify::new(),
+            inactive: AtomicBool::new(cfg!(mobile)),
+            status: Mutex::new(Progress::default()),
+            login: tokio::sync::Mutex::new(()),
+        }
+    }
 }
 
 #[derive(Default, Clone, Serialize)]
