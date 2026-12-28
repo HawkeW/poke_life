@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import {
+  grantSchema,
   snapshotSchema,
   reminderSchema,
   type Reminder,
@@ -10,6 +11,8 @@ import {
   type RoomUpdate,
 } from '@poke-life/contracts'
 
+export const readGrants = async (after: number) =>
+  grantSchema.array().parse(await invoke('grants', { after }))
 export const readLife = async () => snapshotSchema.parse(await invoke('snapshot'))
 export const readCups = (day: string) => invoke<number>('daily_cups', { day })
 export const drink = (day: string, delta: 1 | -1 = 1) =>

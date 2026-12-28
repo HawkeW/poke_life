@@ -114,8 +114,12 @@ function toggleUI() {
             ><b id="name">{{ life.state.name }}</b> <span id="level">Lv.{{ life.stats.level }}</span></span
           >
           <span class="meter"
-            ><Star /><span><b id="xp" :style="{ width: (life.stats.xp % 100) + '%' }"></b></span
-            ><small id="points">{{ life.stats.xp % 100 }}/100</small></span
+            ><Star /><span
+              ><b
+                id="xp"
+                :style="{ width: (100 * life.stats.current) / life.stats.needed + '%' }"
+              ></b></span
+            ><small id="points">{{ life.stats.current }}/{{ life.stats.needed }}</small></span
           >
         </span>
       </button>

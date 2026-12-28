@@ -1,4 +1,5 @@
 mod commands;
+mod ledger;
 mod scheduler;
 mod store;
 mod tray;
@@ -13,6 +14,7 @@ pub fn run() {
         }))
         .invoke_handler(tauri::generate_handler![
             commands::snapshot,
+            commands::grants,
             commands::daily_cups,
             commands::save_room,
             commands::water,

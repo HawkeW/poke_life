@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed, onScopeDispose } from 'vue'
-import { waterXP, dateKey, newLife, summary, addTask, toggleTask } from '@poke-life/game-core'
+import { goal, waterXP, dateKey, newLife, summary, addTask, toggleTask } from '@poke-life/game-core'
 import type { Task } from '@poke-life/contracts'
 import * as native from '../services/native'
 
@@ -29,9 +29,23 @@ export const useLife = defineStore('life', () => {
     now.value = new Date()
     if (last !== day.value) dismiss()
   }
+  let updates = Promise.resolve()
+  function syncGrants() {
+    updates = updates
+      .then(async () => {
+        const list = (state.value.grants ??= [])
+        const entries = await native.readGrants(list.at(-1)?.seq ?? 0)
+        const previous = stats.value.level
+        list.push(...entries)
+        if (stats.value.level > previous) notify('升级啦！人生 Lv.' + stats.value.level)
+      })
+      .catch(() => notify('成长记录读取失败，请重开小屋'))
+    return updates
+  }
   const subscription = native.onWater(({ day: key, cups }) => {
     tick()
     state.value.days[key] = { cups }
+    if (ready.value) void syncGrants()
   })
   async function init() {
     await subscription
@@ -44,14 +58,23 @@ export const useLife = defineStore('life', () => {
   })
   function save() {
     if (!ready.value) return
-    native.saveRoom(state.value).catch(() => notify('本机存档写入失败'))
+    return native
+      .saveRoom(state.value)
+      .then(syncGrants)
+      .catch(() => notify('本机存档写入失败'))
   }
   async function water() {
     tick()
     const key = day.value
     try {
       const cups = await native.drink(key)
-      notify('第 ' + cups + ' 杯 · 健康 +' + waterXP, () => void undoDrink(key))
+      notify(
+        '第 ' +
+          cups +
+          ' 杯' +
+          (cups > goal ? ' · 已记录' : ' · 健康 +' + waterXP + (cups === goal ? ' · 八杯达标！' : '')),
+        () => void undoDrink(key),
+      )
       return cups
     } catch {
       notify('喝水记录未保存')

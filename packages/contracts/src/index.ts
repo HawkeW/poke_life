@@ -1,4 +1,16 @@
 import { z } from 'zod'
+export const attributes = ['工作', '健康', '学识', '创造', '社交', '生活'] as const
+export const grantSchema = z.object({
+  seq: z.number().int().positive(),
+  event: z.string(),
+  day: z.iso.date(),
+  at: z.string(),
+  label: z.string(),
+  rule: z.string(),
+  reverses: z.string().nullable(),
+  xp: z.record(z.string(), z.number().int()),
+})
+export type Grant = z.infer<typeof grantSchema>
 const cups = z.number().int().nonnegative()
 export const taskSchema = z.looseObject({
   id: z.string().min(1),
@@ -8,6 +20,7 @@ export const taskSchema = z.looseObject({
   deleted: z.boolean().optional(),
 })
 export const snapshotSchema = z.object({
+  grants: z.array(grantSchema).optional(),
   started: z.iso.date(),
   name: z.string(),
   sound: z.boolean(),

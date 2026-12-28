@@ -6,17 +6,18 @@ use uuid::Uuid;
 
 pub type Result<T> = std::result::Result<T, String>;
 pub struct Store(Mutex<Connection>);
-fn err(e: rusqlite::Error) -> String {
+pub(crate) fn err(e: rusqlite::Error) -> String {
     e.to_string()
 }
 
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
-        let db = Connection::open(path).map_err(err)?;
+        let mut connection = Connection::open(path).map_err(err)?;
+        let db = connection.transaction().map_err(err)?;
         let version: i64 = db
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .map_err(err)?;
-        if version > 1 {
+        if version > 2 {
             return Err("存档来自更新的版本，请先升级小满日常".into());
         }
         db.execute_batch("
@@ -25,7 +26,7 @@ impl Store {
           CREATE TABLE IF NOT EXISTS snapshot (
             singleton INTEGER PRIMARY KEY CHECK(singleton=1), body TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS device(key TEXT PRIMARY KEY, value TEXT NOT NULL);
-          PRAGMA user_version=1;").map_err(err)?;
+          ").map_err(err)?;
         db.execute(
             "INSERT OR IGNORE INTO snapshot VALUES(1,?)",
             [json!({
@@ -34,7 +35,16 @@ impl Store {
             .to_string()],
         )
         .map_err(err)?;
-        Ok(Self(Mutex::new(db)))
+        if version < 2 {
+            crate::ledger::migrate(&db, &Self::read(&db)?)?;
+        }
+        db.commit().map_err(err)?;
+        Ok(Self(Mutex::new(connection)))
+    }
+
+    pub fn grants(&self, after: i64) -> Result<Vec<Value>> {
+        let db = self.0.lock().map_err(|e| e.to_string())?;
+        crate::ledger::read(&db, after)
     }
 
     fn read(db: &Connection) -> Result<Value> {
@@ -60,6 +70,7 @@ impl Store {
     pub fn snapshot(&self) -> Result<Value> {
         let db = self.0.lock().map_err(|e| e.to_string())?;
         let mut data = Self::read(&db)?;
+        data["grants"] = json!(crate::ledger::read(&db, 0)?);
         if let Some(settings) = Self::get(&db, "sound")? {
             data["musicVolume"] = settings["musicVolume"].clone();
             data["sound"] = settings["sound"].clone();
@@ -109,7 +120,13 @@ impl Store {
         Ok(data)
     }
 
-    fn append(db: &Connection, id: &str, day: &str, kind: &str, payload: &Value) -> Result<bool> {
+    pub(crate) fn append(
+        db: &Connection,
+        id: &str,
+        day: &str,
+        kind: &str,
+        payload: &Value,
+    ) -> Result<bool> {
         let n = db
             .execute(
                 "INSERT INTO events VALUES (?,?,?,?,?) ON CONFLICT(id) DO NOTHING",
@@ -138,7 +155,9 @@ impl Store {
                 return Ok(());
             }
             if Self::append(db, id, day, "water", &json!(delta))? {
-                data["days"][day]["cups"] = json!(cups + i64::from(delta));
+                let after = cups + i64::from(delta);
+                data["days"][day]["cups"] = json!(after);
+                crate::ledger::water(db, id, day, cups, after)?;
             }
             Ok(())
         })?;
@@ -169,7 +188,10 @@ impl Store {
                     completed = true;
                 }
                 if before != Some(task) {
-                    Self::append(db, &Uuid::new_v4().to_string(), &day, "task", task)?;
+                    let event = Uuid::new_v4().to_string();
+                    let date = task["done"].as_str().unwrap_or(&day);
+                    Self::append(db, &event, date, "task", task)?;
+                    crate::ledger::task(db, &event, before, task)?;
                 }
             }
             if data["name"] != name {

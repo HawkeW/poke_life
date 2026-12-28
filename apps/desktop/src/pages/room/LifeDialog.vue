@@ -117,7 +117,8 @@ function outside(e: MouseEvent) {
       </template>
       <template v-else-if="page === 'growth'">
         <div class="row">
-          等级 {{ life.stats.level }}<span>距升级还有 {{ 100 - (life.stats.xp % 100) }} 经验</span>
+          等级 {{ life.stats.level
+          }}<span>距升级还有 {{ life.stats.needed - life.stats.current }} 经验</span>
         </div>
         <div class="row">
           今日获得<span>{{ life.stats.todayXP }} 经验</span>
@@ -126,7 +127,7 @@ function outside(e: MouseEvent) {
           健康 · 喝水<span>{{ life.stats.health }} 经验</span>
         </div>
         <div class="row">
-          行动 · 待办<span>{{ life.stats.work }} 经验</span>
+          工作<span>{{ life.stats.work }} 经验</span>
         </div>
         <button id="history" class="link" @click="open('journal')">查看日常记录</button>
       </template>

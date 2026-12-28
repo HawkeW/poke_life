@@ -22,6 +22,11 @@ pub(crate) fn snapshot(store: State<Store>) -> store::Result<Value> {
 }
 
 #[tauri::command]
+pub(crate) fn grants(store: State<Store>, after: i64) -> store::Result<Vec<Value>> {
+    store.grants(after)
+}
+
+#[tauri::command]
 pub(crate) fn daily_cups(store: State<Store>, day: String) -> store::Result<i64> {
     store.cups(day.parse().map_err(|_| "无效日期".to_owned())?)
 }
