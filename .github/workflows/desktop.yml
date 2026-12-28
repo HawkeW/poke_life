@@ -93,7 +93,7 @@ jobs:
   release:
     name: Publish GitHub Release
     # Only tag pushes publish a release; workflow_dispatch and pull_request runs stop after artifacts.
-    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    if: always() && startsWith(github.ref, 'refs/tags/desktop-v')
     needs: desktop
     runs-on: ubuntu-latest
     permissions:
@@ -107,15 +107,21 @@ jobs:
       - name: Collect assets
         shell: bash
         run: |
-          set -euo pipefail
+          # The matrix runs with fail-fast: false, so one platform can be missing when its runner gets cancelled.
+          # Publish whatever was built; re-running the missing job updates the same Release with the rest.
+          set -uo pipefail
+          shopt -s nullglob
           mkdir -p dist
-          cp release-assets/poke-life-x86_64-pc-windows-msvc/*.exe dist/
-          cp release-assets/poke-life-universal-apple-darwin/*.dmg dist/
+          win=(release-assets/poke-life-x86_64-pc-windows-msvc/*.exe)
+          mac=(release-assets/poke-life-universal-apple-darwin/*.dmg)
+          ((${#win[@]})) && cp "${win[@]}" dist/ || echo "no Windows exe artifact"
+          ((${#mac[@]})) && cp "${mac[@]}" dist/ || echo "no macOS dmg artifact"
           # Both agent archives are named poke-life-agent.tar.gz, so keep the target in the asset name.
           for dir in release-assets/poke-life-agent-*; do
-            cp "$dir/poke-life-agent.tar.gz" "dist/$(basename "$dir").tar.gz"
+            [ -f "$dir/poke-life-agent.tar.gz" ] && cp "$dir/poke-life-agent.tar.gz" "dist/$(basename "$dir").tar.gz"
           done
           ls -l dist
+          [ -n "$(ls -A dist)" ] || { echo "no release assets to publish"; exit 1; }
       - name: Write release notes
         shell: bash
         env:
@@ -132,6 +138,8 @@ jobs:
           >
           > - **Windows**：SmartScreen 提示时选择「更多信息」→「仍要运行」，或在安装包上右键 → 打开。
           > - **macOS**：Gatekeeper 拦截时在应用上右键 →「打开」；或执行 \`xattr -d com.apple.quarantine "/Applications/Poke Life.app"\` 去掉 quarantine 属性。
+
+          > 如果这次只包含其中一个平台的产物（例如 macOS runner 因容量被取消），重新运行那个 job 后本 Release 会自动补全。
           EOF
       - name: Create or update GitHub Release
         uses: softprops/action-gh-release@v2
