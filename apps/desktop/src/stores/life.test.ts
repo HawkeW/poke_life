@@ -7,6 +7,7 @@ import * as native from '../services/native'
 
 vi.mock('../services/native', () => ({
   onWaterSynced: vi.fn(async () => () => {}),
+  onTasksSynced: vi.fn(async () => () => {}),
   onWater: vi.fn(async () => () => {}),
   onTasksChanged: vi.fn(async () => () => {}),
   readLife: vi.fn(),
@@ -14,7 +15,7 @@ vi.mock('../services/native', () => ({
   saveRoom: vi.fn(),
 }))
 afterEach(() => {
-  vi.clearAllMocks()
+  vi.resetAllMocks()
   vi.unstubAllGlobals()
 })
 test('CLI updates the live room and a stale edit is recovered without overwriting a remote task', async () => {
@@ -159,5 +160,39 @@ test('the first remote eight-cup gift cannot overwrite a ninth cup during a seco
   await vi.waitFor(() => expect(native.readGrants).toHaveBeenCalled())
   expect(life.state.days[day]?.cups).toBe(9)
   expect(life.state.souvenir?.grant).toBe('eight')
+  life.$dispose()
+})
+
+test('remote task corrections explain linked ledger changes without replaying a level celebration', async () => {
+  vi.stubGlobal('window', { clearTimeout: () => {}, setTimeout: () => 1 })
+  setActivePinia(createPinia())
+  const initial = newLife(),
+    day = initial.started
+  const grant = {
+    seq: 1,
+    day,
+    at: day,
+    label: '任务',
+    rule: 'task/1',
+    source: 'task/' + day + '/one',
+    event: 'earned',
+    reverses: null,
+    xp: { life: 110 },
+  }
+  initial.tasks = [{ id: 'one', title: '任务', created: day, done: day }]
+  initial.grants = [grant]
+  const corrected: Snapshot = {
+    ...initial,
+    cliRevision: 1,
+    tasks: [{ ...initial.tasks[0], done: null }],
+    grants: [grant, { ...grant, seq: 2, event: 'correction', reverses: 'earned', xp: { life: -110 } }],
+  }
+  vi.mocked(native.readLife).mockResolvedValueOnce(initial).mockResolvedValueOnce(corrected)
+  const life = useLife()
+  await life.init()
+  vi.mocked(native.onTasksSynced).mock.calls[0][0]()
+  await vi.waitFor(() => expect(life.stats.xp).toBe(0))
+  expect(life.notice).toContain('关联流水')
+  expect(life.notice).not.toContain('人生升级')
   life.$dispose()
 })

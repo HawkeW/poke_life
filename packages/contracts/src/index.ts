@@ -105,3 +105,8 @@ export const syncStatusSchema = z.object({
 })
 export type SyncStatus = z.infer<typeof syncStatusSchema>
 export const pairingCodeSchema = z.string().regex(/^[a-f0-9]{16}$/)
+export const syncFeedbackSchema = z.object({
+  completed: z.boolean(),
+  level: z.number().int().positive().nullable(),
+})
+export type SyncFeedback = z.infer<typeof syncFeedbackSchema>

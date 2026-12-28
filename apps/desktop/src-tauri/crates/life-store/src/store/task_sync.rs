@@ -7,8 +7,24 @@ pub(super) fn prepare(db: &Connection) -> Result<()> {
     db.execute_batch("CREATE TABLE IF NOT EXISTS task_ops(id TEXT PRIMARY KEY,body TEXT NOT NULL,seq INTEGER UNIQUE);").map_err(err)
 }
 fn world(db: &Connection, key: &str) -> Result<TaskWorld> {
-    Store::get(db, key)?
-        .map(serde_json::from_value)
+    let raw = Store::get(db, key)?;
+    if raw.as_ref().is_some_and(|v| v.get("records").is_none()) {
+        let mut state = TaskWorld::default();
+        let mut stmt = db
+            .prepare("SELECT body FROM task_ops WHERE seq IS NOT NULL ORDER BY seq")
+            .map_err(err)?;
+        for row in stmt.query_map([], |r| r.get::<_, String>(0)).map_err(err)? {
+            state.apply(
+                &serde_json::from_str::<TaskEvent>(&row.map_err(err)?)
+                    .map_err(|e| e.to_string())?,
+            )?;
+        }
+        if key == "taskProjected" {
+            replay_pending(db, &mut state)?;
+        }
+        return Ok(state);
+    }
+    raw.map(serde_json::from_value)
         .transpose()
         .map_err(|e| e.to_string())
         .map(|v| v.unwrap_or_default())
@@ -43,7 +59,40 @@ fn emit(db: &Connection, state: &mut TaskWorld, day: &str, action: TaskOp) -> Re
         params![event.id.to_string(), json!(event).to_string()],
     )
     .map_err(err)?;
-    db.execute_batch("PRAGMA user_version=4;").map_err(err)
+    db.execute_batch("PRAGMA user_version=5;").map_err(err)
+}
+fn correct(
+    db: &Connection,
+    state: &mut TaskWorld,
+    day: &str,
+    id: &str,
+    mut amount: i64,
+) -> Result<()> {
+    let records: Vec<_> = state
+        .records
+        .iter()
+        .rev()
+        .filter(|r| r.task == id && r.value > 0)
+        .cloned()
+        .collect();
+    for record in records {
+        let remove = amount.min(record.value);
+        emit(
+            db,
+            state,
+            day,
+            TaskOp::Correct {
+                id: id.into(),
+                target: record.id,
+                value: record.value - remove,
+            },
+        )?;
+        amount -= remove;
+        if amount == 0 {
+            return Ok(());
+        }
+    }
+    Err("找不到待更正的原始进度记录".into())
 }
 fn differences(
     db: &Connection,
@@ -86,7 +135,9 @@ fn differences(
         let delta = after["plan"]["value"].as_i64().ok_or("无效进度")?
             - before["plan"]["value"].as_i64().ok_or("无效进度")?;
         if delta != 0 {
-            if after["plan"]["mode"] == "check" {
+            if delta < 0 {
+                correct(db, state, day, &id, -delta)?;
+            } else if after["plan"]["mode"] == "check" {
                 emit(
                     db,
                     state,
@@ -101,15 +152,19 @@ fn differences(
             }
         }
     } else if before["done"] != after["done"] {
-        emit(
-            db,
-            state,
-            day,
-            TaskOp::Complete {
-                id,
-                done: !after["done"].is_null(),
-            },
-        )?;
+        if after["done"].is_null() {
+            correct(db, state, day, &id, 1)?;
+        } else {
+            emit(
+                db,
+                state,
+                day,
+                TaskOp::Complete {
+                    id,
+                    done: !after["done"].is_null(),
+                },
+            )?;
+        }
     }
     Ok(())
 }
@@ -336,7 +391,7 @@ impl Store {
             replay_pending(db, &mut state)?;
             changed = materialize(db, data, &state)?;
             put(db, "taskProjected", state)?;
-            db.execute_batch("PRAGMA user_version=4;").map_err(err)
+            db.execute_batch("PRAGMA user_version=5;").map_err(err)
         })?;
         Ok(changed)
     }

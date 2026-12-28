@@ -31,6 +31,17 @@ pub fn sync(db: &mut Connection, key: &[u8], batch: TaskBatch) -> Result<(String
     }
     let initial = seq;
     let mut world: TaskWorld = serde_json::from_str(&raw)?;
+    let rebuild = serde_json::from_str::<serde_json::Value>(&raw)?
+        .get("records")
+        .is_none();
+    if rebuild {
+        world = TaskWorld::default();
+        let mut stmt = tx.prepare("SELECT body FROM task_changes WHERE owner=? ORDER BY seq")?;
+        for row in stmt.query_map([&owner], |r| r.get::<_, String>(0))? {
+            let change: TaskChange = serde_json::from_str(&row?)?;
+            world.apply(&change.event).map_err(|_| Error::Internal)?;
+        }
+    }
     for event in batch.events {
         let prior: Option<String> = tx
             .query_row(
@@ -64,7 +75,7 @@ pub fn sync(db: &mut Connection, key: &[u8], batch: TaskBatch) -> Result<(String
             ],
         )?;
     }
-    if seq != initial {
+    if seq != initial || rebuild {
         tx.execute(
             "UPDATE task_accounts SET seq=?,world=? WHERE owner=?",
             params![seq, serde_json::to_string(&world)?, owner],

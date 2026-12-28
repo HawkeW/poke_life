@@ -5,6 +5,7 @@ import { MoonStar, Play } from 'lucide-vue-next'
 import { dateKey, goal } from '@poke-life/game-core'
 import {
   onTaskCompleted,
+  onSyncFeedback,
   onCancelReminder,
   onPetVisible,
   snooze,
@@ -19,8 +20,21 @@ import {
 } from '../../services/native'
 
 const cups = ref(0)
-const { pose, reminder, prompt, cancel, bubble, seconds, visible, tap, sip, react, rest, celebrate } =
-  createCompanion()
+const {
+  pose,
+  reminder,
+  prompt,
+  cancel,
+  bubble,
+  seconds,
+  visible,
+  tap,
+  sip,
+  react,
+  rest,
+  celebrate,
+  respond,
+} = createCompanion()
 let day = dateKey(),
   clock: number
 let shown = true
@@ -89,6 +103,7 @@ async function refresh() {
 const listeners = [
   onWaterSynced(refresh),
   onTaskCompleted(celebrate),
+  onSyncFeedback(respond),
   onWater((event) => {
     if (event.day !== dateKey()) return
     revision++

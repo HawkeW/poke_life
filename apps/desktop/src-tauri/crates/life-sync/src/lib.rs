@@ -1,3 +1,4 @@
+pub use life_core::feedback::feedback;
 pub use life_core::Action;
 // Protocol v1. Each account has its own contiguous server sequence.
 use life_core::{Event, Gift};

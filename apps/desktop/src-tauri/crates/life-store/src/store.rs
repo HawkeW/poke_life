@@ -22,7 +22,7 @@ impl Store {
         let version: i64 = db
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .map_err(err)?;
-        if version > 4 {
+        if version > 5 {
             return Err("存档来自更新的版本，请先升级小满日常".into());
         }
         db.execute_batch("

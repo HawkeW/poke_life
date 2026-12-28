@@ -3,6 +3,8 @@ import { listen } from '@tauri-apps/api/event'
 import {
   grantSchema,
   syncStatusSchema,
+  syncFeedbackSchema,
+  type SyncFeedback,
   pairingCodeSchema,
   revisionSchema,
   snapshotSchema,
@@ -73,6 +75,9 @@ export async function scheduleReminder(minutes: 0 | 45 | 60) {
   })
 }
 export const onWaterSynced = (fn: () => void) => listen('water-synced', fn)
+export const onTasksSynced = (fn: () => void) => listen('tasks-synced', fn)
+export const onSyncFeedback = (fn: (feedback: SyncFeedback) => void) =>
+  listen<unknown>('sync-feedback', ({ payload }) => fn(syncFeedbackSchema.parse(payload)))
 export const syncStatus = async () => syncStatusSchema.parse(await invoke('sync_status'))
 export const syncLogin = (server: string, username: string, password: string, code: string) =>
   invoke<void>('sync_login', { server, username, password, code })

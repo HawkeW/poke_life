@@ -1,5 +1,5 @@
 import { computed, ref } from 'vue'
-import type { Reminder } from '@poke-life/contracts'
+import type { Reminder, SyncFeedback } from '@poke-life/contracts'
 import { goal } from '@poke-life/game-core'
 
 type Pose = 'type' | 'wave' | 'stretch' | 'rest' | 'drink' | 'yay'
@@ -98,5 +98,24 @@ export function createCompanion() {
     if (reminder.value) return
     if (pose.value !== 'rest' && pose.value !== 'drink') react('完成一件事，真棒！', 'yay')
   }
-  return { pose, reminder, prompt, cancel, bubble, seconds, visible, tap, sip, react, rest, celebrate }
+  function respond(feedback: SyncFeedback) {
+    if (!awake || reminder.value || pose.value === 'rest' || pose.value === 'drink') return
+    if (feedback.level) react('人生升级 Lv.' + feedback.level, 'stretch', 3200)
+    else if (feedback.completed) celebrate()
+  }
+  return {
+    pose,
+    reminder,
+    prompt,
+    cancel,
+    bubble,
+    seconds,
+    visible,
+    tap,
+    sip,
+    react,
+    rest,
+    celebrate,
+    respond,
+  }
 }

@@ -90,7 +90,7 @@ export const useLife = defineStore('life', () => {
         list.push(...entries)
         if (remote) {
           if (stats.value.level < previous || entries.some((g) => g.reverses))
-            notify('喝水进度已更正，可在日常记录查看')
+            notify('进度和奖励已更正，可在日常记录查看关联流水')
           return
         }
         const messages: string[] = []
@@ -116,12 +116,16 @@ export const useLife = defineStore('life', () => {
     externalRevision++
     if (ready.value) void syncGrants(false, true)
   })
+  const remoteTasks = native.onTasksSynced(() => {
+    externalRevision++
+    if (ready.value) void syncGrants(true, true)
+  })
   const taskSubscription = native.onTasksChanged((revision) => {
     externalRevision++
     if (ready.value && revision > (state.value.cliRevision ?? 0)) void syncGrants(true)
   })
   async function init() {
-    await Promise.all([subscription, taskSubscription, remoteSubscription])
+    await Promise.all([subscription, taskSubscription, remoteSubscription, remoteTasks])
     let revision
     do {
       revision = externalRevision
@@ -135,6 +139,7 @@ export const useLife = defineStore('life', () => {
     window.clearTimeout(timer)
     void taskSubscription.then((stop) => stop())
     void remoteSubscription.then((stop) => stop())
+    void remoteTasks.then((stop) => stop())
     void subscription.then((stop) => stop())
   })
   function save() {

@@ -39,10 +39,27 @@ pub struct TaskEvent {
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum TaskOp {
     Create(Value),
-    Rename { id: String, title: String },
-    Progress { id: String, delta: i64 },
-    Complete { id: String, done: bool },
-    Delete { id: String, deleted: bool },
+    Rename {
+        id: String,
+        title: String,
+    },
+    Progress {
+        id: String,
+        delta: i64,
+    },
+    Correct {
+        id: String,
+        target: Uuid,
+        value: i64,
+    },
+    Complete {
+        id: String,
+        done: bool,
+    },
+    Delete {
+        id: String,
+        deleted: bool,
+    },
     Skill(Value),
     Template(Value),
 }
@@ -51,6 +68,41 @@ pub struct TaskWorld {
     pub tasks: BTreeMap<String, Value>,
     pub skills: BTreeMap<String, Value>,
     pub templates: BTreeMap<String, Value>,
+    #[serde(default)]
+    pub records: Vec<TaskRecord>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct TaskRecord {
+    pub id: Uuid,
+    pub task: String,
+    pub amount: i64,
+    pub value: i64,
+}
+fn count(task: &Value) -> i64 {
+    task["plan"]["value"]
+        .as_i64()
+        .unwrap_or(i64::from(!task["done"].is_null()))
+}
+fn adjust(task: &mut Value, delta: i64, day: NaiveDate) -> Result<()> {
+    if !task["plan"]["series"].is_null() && task["created"] != day.to_string() {
+        return Err(invalid());
+    }
+    let value = count(task).checked_add(delta).ok_or_else(invalid)?.max(0);
+    if value > MAX_PROGRESS {
+        return Err(invalid());
+    }
+    let target = task["plan"]["target"].as_i64().unwrap_or(1);
+    if task["plan"].is_object() {
+        task["plan"]["value"] = json!(value);
+    }
+    task["done"] = if value >= target {
+        task["done"]
+            .as_str()
+            .map_or_else(|| json!(day), |s| json!(s))
+    } else {
+        Value::Null
+    };
+    Ok(())
 }
 fn invalid() -> String {
     "无效任务变更".into()
@@ -255,10 +307,12 @@ impl TaskWorld {
                     TaskOp::Rename { id, .. }
                     | TaskOp::Progress { id, .. }
                     | TaskOp::Complete { id, .. }
+                    | TaskOp::Correct { id, .. }
                     | TaskOp::Delete { id, .. } => id,
                     _ => unreachable!(),
                 };
                 let task = self.tasks.get_mut(id).ok_or_else(invalid)?;
+                let before = count(task);
                 match action {
                     TaskOp::Rename { title, .. } => {
                         if title.trim().is_empty() || title.encode_utf16().count() > 48 {
@@ -271,29 +325,31 @@ impl TaskWorld {
                         if *delta == 0 || delta.unsigned_abs() > MAX_PROGRESS as u64 {
                             return Err(invalid());
                         }
-                        if !task["plan"]["series"].is_null()
-                            && task["created"] != event.day.to_string()
-                        {
+                        if !task["plan"].is_object() {
                             return Err(invalid());
                         }
-                        let plan = task.get_mut("plan").ok_or_else(invalid)?;
-                        let value = plan["value"]
-                            .as_i64()
-                            .ok_or_else(invalid)?
-                            .checked_add(*delta)
-                            .ok_or_else(invalid)?
-                            .max(0);
-                        if value > MAX_PROGRESS {
+                        adjust(task, *delta, event.day)?;
+                    }
+                    TaskOp::Correct { target, value, .. } => {
+                        let record = self
+                            .records
+                            .iter_mut()
+                            .find(|r| r.id == *target && r.task == *id)
+                            .ok_or_else(invalid)?;
+                        if !(0..=record.amount.max(0)).contains(value) {
                             return Err(invalid());
                         }
-                        plan["value"] = json!(value);
-                        task["done"] = if value >= plan["target"].as_i64().ok_or_else(invalid)? {
-                            task["done"]
-                                .as_str()
-                                .map_or_else(|| json!(event.day), |s| json!(s))
+                        let day = if task["plan"]["series"].is_null() {
+                            event.day
                         } else {
-                            Value::Null
+                            task["created"]
+                                .as_str()
+                                .ok_or_else(invalid)?
+                                .parse()
+                                .map_err(|_| invalid())?
                         };
+                        adjust(task, *value - record.value, day)?;
+                        record.value = *value;
                     }
                     TaskOp::Complete { done, .. } => {
                         if let Some(plan) = task.get_mut("plan") {
@@ -314,8 +370,58 @@ impl TaskWorld {
                     }
                     _ => unreachable!(),
                 }
+                if matches!(action, TaskOp::Progress { .. } | TaskOp::Complete { .. }) {
+                    let amount = count(task) - before;
+                    self.records.push(TaskRecord {
+                        id: event.id,
+                        task: id.clone(),
+                        amount,
+                        value: amount,
+                    });
+                }
                 Ok(task.clone())
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_later_day_can_correct_one_daily_record_without_repeating_the_undo() {
+        let mut world = TaskWorld::default();
+        let series = Uuid::new_v4();
+        let day: NaiveDate = "2026-12-28".parse().unwrap();
+        let id = format!("daily/{series}/{day}");
+        let event = |action, day| TaskEvent {
+            id: Uuid::new_v4(),
+            day,
+            at: "2026-12-28T10:00:00+08:00".parse().unwrap(),
+            action,
+        };
+        world.apply(&event(TaskOp::Create(json!({"id":id,"title":"日常","created":day,"done":null,"plan":{"series":series,"mode":"minutes","value":0,"target":1,"xp":{"life":15}}})),day)).unwrap();
+        let progress = event(
+            TaskOp::Progress {
+                id: id.clone(),
+                delta: 1,
+            },
+            day,
+        );
+        world.apply(&progress).unwrap();
+        for _ in 0..2 {
+            world
+                .apply(&event(
+                    TaskOp::Correct {
+                        id: id.clone(),
+                        target: progress.id,
+                        value: 0,
+                    },
+                    "2026-12-29".parse().unwrap(),
+                ))
+                .unwrap();
+        }
+        assert_eq!(world.tasks[&id]["plan"]["value"], 0);
+        assert!(world.tasks[&id]["done"].is_null());
     }
 }

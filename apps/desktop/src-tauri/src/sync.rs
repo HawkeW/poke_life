@@ -124,11 +124,19 @@ pub fn sync_now(app: AppHandle, active: bool) {
     }
     wake(&app);
 }
-async fn push_pull(app: &AppHandle, remote: &Remote, s: &Session) -> Result<()> {
+async fn push_pull(app: &AppHandle, remote: &Remote, s: &Session, live: bool) -> Result<()> {
     let store = app.state::<Store>();
+    let before = store.snapshot()?;
+    let mut recent_water = false;
     loop {
         let batch = store.batch()?;
         let page = remote.exchange(&s.token, &batch).await?;
+        recent_water |= page.changes.iter().any(|c| {
+            c.seq > batch.cursor
+                && !batch.events.iter().any(|e| e.id == c.event.id)
+                && c.event.action == life_sync::Action::Drink
+                && (-5..=30).contains(&(chrono::Local::now().timestamp() - c.event.at.timestamp()))
+        });
         if page.changes.is_empty() && (!batch.events.is_empty() || page.more) {
             return Err("服务器没有确认打卡记录".into());
         }
@@ -151,23 +159,39 @@ async fn push_pull(app: &AppHandle, remote: &Remote, s: &Session) -> Result<()> 
             break;
         }
     }
-    if life_store::sync::synchronize_tasks(&store, remote, s).await? {
-        let _ = app.emit("tasks-changed", store.cli_revision()?.0);
+    let tasks = life_store::sync::synchronize_tasks(&store, remote, s).await?;
+    if tasks.changed {
+        let _ = app.emit("tasks-synced", ());
     }
+    #[cfg(desktop)]
+    {
+        let feedback = life_sync::feedback(
+            &before,
+            &store.snapshot()?,
+            live,
+            &tasks.recent_tasks,
+            recent_water,
+        );
+        if feedback.completed || feedback.level.is_some() {
+            let _ = app.emit_to("pet", "sync-feedback", feedback);
+        }
+    }
+    #[cfg(mobile)]
+    let _ = (before, live, recent_water);
     Ok(())
 }
 
-async fn notification(socket: &mut Option<Socket>) {
+async fn notification(socket: &mut Option<Socket>) -> bool {
     let Some(stream) = socket else {
         return std::future::pending().await;
     };
     loop {
         match tokio::time::timeout(Duration::from_secs(75), stream.next()).await {
-            Ok(Some(Ok(msg))) if msg.is_text() => return,
+            Ok(Some(Ok(msg))) if msg.is_text() => return msg.to_text().ok() == Some("sync"),
             Ok(Some(Ok(msg))) if msg.is_ping() || msg.is_pong() => continue,
             _ => {
                 *socket = None;
-                return;
+                return false;
             }
         }
     }
@@ -179,6 +203,7 @@ pub async fn run(app: AppHandle) {
     let mut socket = None;
     let mut device = None;
     let mut retry = 2;
+    let mut live = false;
     loop {
         let settings = connection(&app.state::<Store>());
         let Some((remote, s)) = settings
@@ -188,14 +213,16 @@ pub async fn run(app: AppHandle) {
         else {
             socket = None;
             device = None;
+            live = false;
             worker.wake.notified().await;
             continue;
         };
         if device != Some(s.device) {
             socket = None;
             device = Some(s.device);
+            live = false;
         }
-        let result = push_pull(&app, &remote, &s).await;
+        let result = push_pull(&app, &remote, &s, live).await;
         if result.is_ok() {
             retry = 2;
             if socket.is_none() {
@@ -216,10 +243,10 @@ pub async fn run(app: AppHandle) {
             p.error = result.err();
         }
         let delay = if socket.is_some() { 90 } else { retry.max(5) };
-        tokio::select! {
-            _=worker.wake.notified()=>{},
-            _=tokio::time::sleep(Duration::from_secs(delay))=>{},
-            _=notification(&mut socket)=>{}
-        }
+        live = tokio::select! {
+            _=worker.wake.notified()=>false,
+            _=tokio::time::sleep(Duration::from_secs(delay))=>false,
+            value=notification(&mut socket)=>value,
+        };
     }
 }
