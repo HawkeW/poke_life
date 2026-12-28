@@ -40,6 +40,78 @@ impl Drop for Sandbox {
     }
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn standalone_cli_uploads_without_the_room_and_receives_one_phone_reward() {
+    let env = Sandbox::new();
+    let server_db = env.0.join("server.db");
+    let password = Uuid::new_v4().to_string();
+    life_server::add_user(&server_db, "owner", &password).unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let app = life_server::router(&server_db).unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let api = life_sync::client::Remote::new(&url).unwrap();
+    let owner = api
+        .login(life_sync::Login {
+            username: "owner".into(),
+            password,
+        })
+        .await
+        .unwrap();
+    let mobile = api
+        .pair(api.code(&owner.token).await.unwrap().code)
+        .await
+        .unwrap();
+    let store = env.store();
+    store.bind(url.clone(), owner).unwrap();
+    let phone = Store::open(std::path::Path::new(":memory:")).unwrap();
+    phone.bind(url, mobile).unwrap();
+    let file = env.0.join("template.json");
+    std::fs::write(&file,r#"{"title":"CLI同步任务","repeat":"once","mode":"minutes","target":60,"life":30,"attributes":{},"skills":[]}"#).unwrap();
+    let args = [
+        "task",
+        "create",
+        "--file",
+        file.to_str().unwrap(),
+        "--request-id",
+        "sync-create",
+    ];
+    let result = env.run(&args);
+    let id = result["task"]["id"].as_str().unwrap();
+    assert_eq!(result["sync"]["pending"], 0);
+    assert_eq!(env.run(&args)["task"]["id"], id);
+    life_store::sync::synchronize(&phone).await.unwrap();
+    assert_eq!(
+        phone.snapshot().unwrap()["tasks"].as_array().unwrap().len(),
+        1
+    );
+    let day = chrono::Local::now().date_naive().to_string();
+    phone
+        .edit_tasks(&day, None, |tasks, _| {
+            tasks[0]["plan"]["value"] = json!(60);
+            tasks[0]["done"] = json!(day);
+            Ok(Value::Null)
+        })
+        .unwrap();
+    life_store::sync::synchronize(&phone).await.unwrap();
+    let listed = env.run(&["task", "list", "--today"]);
+    assert_eq!(listed["tasks"][0]["done"], day);
+    assert_eq!(env.run(&args)["replayed"], true);
+    let total = |s: &Store| {
+        s.grants(0)
+            .unwrap()
+            .iter()
+            .filter_map(|g| g["xp"]["life"].as_i64())
+            .sum::<i64>()
+    };
+    assert_eq!(total(&store), 30);
+    assert_eq!(total(&phone), 30);
+    drop(store);
+    drop(phone);
+    server.abort();
+    let _ = server.await;
+}
+
 #[test]
 fn room_and_cli_share_one_persistent_ledger() {
     let env = Sandbox::new();
@@ -108,7 +180,7 @@ fn room_and_cli_share_one_persistent_ledger() {
         .status
         .success());
     assert!(!env
-        .cli(&["task", "progress", key, "--add", "16"])
+        .cli(&["task", "progress", key, "--add", "1000000000"])
         .output()
         .unwrap()
         .status

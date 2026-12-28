@@ -79,7 +79,7 @@ async function perform(action: 'login' | 'logout' | 'code' | 'retry') {
   <details class="sync">
     <summary>
       <component :is="status?.connected && !status.error ? Cloud : CloudOff" :size="17" />
-      喝水同步
+      存档同步
       <small>{{
         !status?.connected
           ? '未连接'
@@ -110,7 +110,7 @@ async function perform(action: 'login' | 'logout' | 'code' | 'retry') {
       <button class="link" :disabled="busy" @click="perform('logout')">退出本机授权</button>
     </template>
     <form v-else @submit.prevent="perform('login')">
-      <p>仅同步连接后的喝水、相关经验与水滴摆件。旧记录留在本机。此存档绑定后仅能重新连接同一账号。</p>
+      <p>同步连接后的喝水、新任务、模板和技能。绑定前的历史任务留在本机。此存档仅能重新连接同一账号。</p>
       <label
         >服务地址<input
           v-model="server"

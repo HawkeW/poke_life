@@ -2061,16 +2061,18 @@ dependencies = [
 
 [[package]]
 name = "life-core"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "chrono",
+ "icu_normalizer",
  "serde",
+ "serde_json",
  "uuid",
 ]
 
 [[package]]
 name = "life-server"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "argon2",
  "axum",
@@ -2090,22 +2092,25 @@ dependencies = [
 
 [[package]]
 name = "life-store"
-version = "0.3.4"
+version = "0.4.1"
 dependencies = [
+ "axum",
  "chrono",
  "dirs",
  "icu_normalizer",
  "life-core",
+ "life-server",
  "life-sync",
  "rusqlite",
  "serde",
  "serde_json",
+ "tokio",
  "uuid",
 ]
 
 [[package]]
 name = "life-sync"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "life-core",
  "reqwest 0.12.28",
@@ -2740,7 +2745,7 @@ dependencies = [
 
 [[package]]
 name = "poke-life"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "chrono",
  "futures-util",

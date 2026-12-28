@@ -112,23 +112,14 @@ pub fn task(db: &Connection, id: &str, previous: Option<&Value>, task: &Value) -
     }
     let key = task["id"].as_str().ok_or("无效任务")?;
     if let Some(day) = new {
-        let fallback = json!({"life":15});
-        let xp = task["plan"].get("xp").unwrap_or(&fallback);
-        let rewards = xp.as_object().ok_or("无效经验配置")?;
-        if !rewards.contains_key("life")
-            || rewards
-                .values()
-                .any(|v| !matches!(v.as_u64(), Some(0..=100000)))
-        {
-            return Err("无效经验值".into());
-        }
+        let xp = json!(life_core::tasks::settlement(task)?);
         grant(
             db,
             id,
             &format!("task/{day}/{key}"),
             task["title"].as_str().unwrap_or("待办"),
             "task/1",
-            xp,
+            &xp,
         )
     } else if let Some(day) = old {
         reverse(db, id, &format!("task/{day}/{key}"))

@@ -104,9 +104,11 @@ impl Template {
         if self.repeat == "daily" {
             plan["series"] = json!(Uuid::new_v4().to_string());
         }
-        Ok(
-            json!({"id":Uuid::new_v4().to_string(),"title":self.title,"created":day,"done":null,"plan":plan}),
-        )
+        let id = plan["series"].as_str().map_or_else(
+            || Uuid::new_v4().to_string(),
+            |series| format!("daily/{series}/{day}"),
+        );
+        Ok(json!({"id":id,"title":self.title,"created":day,"done":null,"plan":plan}))
     }
 }
 
@@ -126,7 +128,7 @@ fn start_day(tasks: &mut Vec<Value>, day: &str) {
     let today:Vec<_>=recent.values().filter(|t|t["deleted"]!=true&&t["created"].as_str().is_some_and(|d|d<day)).map(|t|{
         let mut plan=t["plan"].clone();
         plan["value"]=json!(0);
-        json!({"id":Uuid::new_v4().to_string(),"title":t["title"],"created":day,"done":null,"plan":plan})
+        json!({"id":format!("daily/{}/{day}",plan["series"].as_str().unwrap()),"title":t["title"],"created":day,"done":null,"plan":plan})
     }).collect();
     tasks.extend(today);
 }
@@ -176,18 +178,21 @@ impl Action {
             }
             let target = plan["target"].as_i64().ok_or("无效目标")?;
             let next = plan["value"].as_i64().ok_or("无效进度")? + i64::from(*delta);
-            if !(0..=target).contains(&next) {
-                return Err(format!("更新后的进度必须在 0–{target} 之间"));
+            if !(0..=life_core::tasks::MAX_PROGRESS).contains(&next) {
+                return Err("更新后的进度必须在 0–1000000000 之间".into());
             }
             plan["value"] = json!(next);
-            task["done"] = if next == target {
+            task["done"] = if next >= target {
                 json!(day)
             } else {
                 Value::Null
             };
         } else {
             if let Some(plan) = task.get_mut("plan") {
-                plan["value"] = plan["target"].clone();
+                plan["value"] = json!(plan["value"]
+                    .as_i64()
+                    .unwrap_or(0)
+                    .max(plan["target"].as_i64().ok_or("无效目标")?));
             }
             task["done"] = json!(day);
         }

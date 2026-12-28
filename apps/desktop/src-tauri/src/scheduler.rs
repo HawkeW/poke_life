@@ -124,6 +124,7 @@ pub fn start(app: &AppHandle) -> crate::store::Result<()> {
             continue;
         };
         if marker.0 != previous.0 {
+            crate::sync::wake(&observer);
             let _ = observer.emit_to("room", "tasks-changed", marker.0);
             if marker.1 > previous.1 {
                 let _ = observer.emit_to("pet", "task-completed", ());

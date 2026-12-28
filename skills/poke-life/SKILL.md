@@ -41,6 +41,8 @@ poke-life task create --file task.json --request-id <唯一标识> --json
 
 ## 记录
 
-明确已完成才用 `poke-life task complete <任务ID> --request-id <唯一标识> --json`，这会直接达到目标。计次或分钟任务的部分进度用 `poke-life task progress <任务ID> --add 15 --request-id <唯一标识> --json`。若用户报告累计值，先减去当前 `plan.value`，仅提交差额。负数用于更正，结果须在 0 与目标之间。不要将计划时长当作已完成时长。
+明确已完成才用 `poke-life task complete <任务ID> --request-id <唯一标识> --json`，这会直接达到目标并保留超额进度。计次或分钟任务的部分进度用 `poke-life task progress <任务ID> --add 15 --request-id <唯一标识> --json`。若用户报告累计值，先减去当前 `plan.value`，仅提交差额。负数用于更正，结果须在 0 至十亿之间，超过目标仍保留。不要将计划时长当作已完成时长。
 
 每次新写入使用新 UUID。命令结果不确定时先查询，必要时用原标识和相同参数重试。遇到标识冲突或目标不明时停止写入并说明情况。非零退出码表示失败，读取标准错误。成功后依据返回的 `task`、`changed` 和 `replayed` 简报结果，重试返回原记录时以最新列表为准。
+
+已连接同步服务的存档会在 CLI 操作前补拉、写入后补传，无需小屋运行。`sync.pending` 和 `sync.error` 报告联网状态；本机成功而联网失败时说明待上传，不将离线视作写入失败而换新请求标识。绑定前历史任务留在原设备，不自动合并。

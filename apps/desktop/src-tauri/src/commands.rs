@@ -48,8 +48,6 @@ pub(crate) fn save_room(
     store: State<Store>,
     update: RoomUpdate,
 ) -> store::Result<()> {
-    #[cfg(mobile)]
-    let _ = app;
     let RoomUpdate {
         tasks,
         library,
@@ -67,6 +65,7 @@ pub(crate) fn save_room(
         #[cfg(desktop)]
         let _ = app.emit_to("pet", "task-completed", ());
     }
+    crate::sync::wake(&app);
     Ok(())
 }
 

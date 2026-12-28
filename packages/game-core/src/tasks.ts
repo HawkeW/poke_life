@@ -47,13 +47,14 @@ export function assign(s: Snapshot, day: string, input: unknown, remember = fals
     const skill = register(library.skills, item.name, fields)
     xp['skill/' + skill.id] = item.xp
   }
+  const series = t.repeat === 'daily' ? crypto.randomUUID() : undefined
   const task: Task = {
-    id: crypto.randomUUID(),
+    id: series ? `daily/${series}/${day}` : crypto.randomUUID(),
     created: day,
     title: t.title,
     done: null,
     plan: {
-      series: t.repeat === 'daily' ? crypto.randomUUID() : undefined,
+      series,
       mode: t.mode,
       target: t.target,
       value: 0,
@@ -75,7 +76,7 @@ export function startDay(s: Snapshot, day: string) {
   for (const task of recent.values()) {
     if (task.deleted || task.created >= day || !task.plan) continue
     s.tasks.push({
-      id: crypto.randomUUID(),
+      id: `daily/${task.plan.series}/${day}`,
       created: day,
       title: task.title,
       done: null,
@@ -96,6 +97,6 @@ export function recordProgress(task: Task, day: string, amount: number) {
     !Number.isSafeInteger(amount)
   )
     return
-  plan.value = Math.max(0, Math.min(plan.target, plan.value + amount))
-  task.done = plan.value === plan.target ? day : null
+  plan.value = Math.max(0, Math.min(1_000_000_000, plan.value + amount))
+  task.done = plan.value >= plan.target ? day : null
 }

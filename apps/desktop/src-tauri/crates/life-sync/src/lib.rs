@@ -51,3 +51,21 @@ pub struct Page {
     pub changes: Vec<Change>,
     pub more: bool,
 }
+
+#[derive(Serialize, Deserialize, Clone, Default)]
+pub struct TaskBatch {
+    pub cursor: u64,
+    pub events: Vec<life_core::tasks::TaskEvent>,
+}
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct TaskChange {
+    pub seq: u64,
+    pub event: life_core::tasks::TaskEvent,
+    pub result: serde_json::Value,
+    pub xp: std::collections::BTreeMap<String, i64>,
+}
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct TaskPage {
+    pub changes: Vec<TaskChange>,
+    pub more: bool,
+}

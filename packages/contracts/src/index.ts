@@ -52,7 +52,7 @@ export const taskSchema = z.looseObject({
       series: z.uuid().optional(),
       mode: z.enum(['check', 'count', 'minutes']),
       target: z.number().int().positive().max(10000),
-      value: z.number().int().min(0).max(10000),
+      value: z.number().int().min(0).max(1_000_000_000),
       xp: z.record(z.string(), amount),
     })
     .optional(),

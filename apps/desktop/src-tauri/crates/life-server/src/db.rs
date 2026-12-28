@@ -24,6 +24,7 @@ pub fn open(path: &Path) -> Result<Connection> {
     CREATE TABLE IF NOT EXISTS changes(
         owner TEXT, seq INTEGER, event TEXT NOT NULL, body TEXT NOT NULL,
         PRIMARY KEY(owner,seq), UNIQUE(owner,event));")?;
+    crate::tasks::prepare(&db)?;
     Ok(db)
 }
 

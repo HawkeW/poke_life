@@ -1,4 +1,5 @@
 mod db;
+mod tasks;
 
 use axum::{
     extract::{
@@ -111,6 +112,18 @@ async fn sync(
     }
     Ok(Json(page))
 }
+async fn sync_tasks(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Json(batch): Json<life_sync::TaskBatch>,
+) -> Result<Json<life_sync::TaskPage>> {
+    let key = key(&headers)?;
+    let (owner, changed, page) = app.run(move |db| tasks::sync(db, &key, batch)).await?;
+    if changed {
+        let _ = app.wake.send(owner);
+    }
+    Ok(Json(page))
+}
 
 async fn listen(
     State(app): State<App>,
@@ -165,6 +178,7 @@ pub fn router(path: &Path) -> Result<Router> {
         .route("/v1/pair", post(pair))
         .route("/v1/logout", post(logout))
         .route("/v1/sync", post(sync))
+        .route("/v1/tasks", post(sync_tasks))
         .route("/v1/updates", get(listen))
         .layer(DefaultBodyLimit::max(64 * 1024))
         .with_state(state))

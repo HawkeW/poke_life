@@ -83,6 +83,9 @@ impl Remote {
     pub async fn exchange(&self, token: &str, batch: &Batch) -> Result<Page> {
         self.post("sync", Some(token), batch).await
     }
+    pub async fn exchange_tasks(&self, token: &str, batch: &TaskBatch) -> Result<TaskPage> {
+        self.post("tasks", Some(token), batch).await
+    }
     pub async fn subscribe(&self, token: &str) -> Result<Socket> {
         let mut req = format!("{}/v1/updates", self.base.replacen("http", "ws", 1))
             .into_client_request()

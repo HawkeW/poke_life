@@ -113,7 +113,7 @@ defineExpose({
             type="number"
             required
             :min="-logging.plan.value"
-            :max="logging.plan.target - logging.plan.value"
+            :max="1_000_000_000 - logging.plan.value"
         /></label>
         <button type="button" @click="logging = undefined">取消</button><button>记录</button>
       </form>

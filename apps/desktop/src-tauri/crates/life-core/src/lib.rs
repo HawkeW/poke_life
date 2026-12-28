@@ -2,6 +2,7 @@
 use chrono::{DateTime, FixedOffset, NaiveDate};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+pub mod tasks;
 
 pub const GOAL: i64 = 8;
 pub fn reward(cup: i64) -> Option<(i64, i64)> {

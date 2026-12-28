@@ -52,6 +52,27 @@ fn open() -> Result<Store> {
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Store::open(&dir.join("life.sqlite3"))
 }
+fn sync_local(store: &Store) -> Option<String> {
+    if store
+        .binding()
+        .ok()
+        .flatten()
+        .is_none_or(|b| b.session.is_none())
+    {
+        return None;
+    }
+    match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(rt) => rt.block_on(life_store::sync::synchronize(store)).err(),
+        Err(e) => Some(e.to_string()),
+    }
+}
+fn sync_status(store: &Store, result: &mut Value, error: Option<String>) -> Result<()> {
+    result["sync"] = json!({"pending":store.pending()?+store.task_pending()?,"error":error});
+    Ok(())
+}
 
 fn run(mut args: Vec<String>) -> Result<Value> {
     let mut request = None;
@@ -88,16 +109,25 @@ fn run(mut args: Vec<String>) -> Result<Value> {
             Action::Progress(id.to_string(), amount)
         }
         ["character", "status"] | ["skill", "list"] if request.is_none() => {
-            return growth::describe(&open()?.snapshot()?, &day, parts[0] == "skill");
+            let store = open()?;
+            let error = sync_local(&store);
+            let mut result = growth::describe(&store.snapshot()?, &day, parts[0] == "skill")?;
+            sync_status(&store, &mut result, error)?;
+            return Ok(result);
         }
         _ => return Err("命令或参数无效，请运行 poke-life --help".into()),
     };
     let command = json!(action);
-    open()?.edit_tasks(
+    let store = open()?;
+    let _ = sync_local(&store);
+    let mut result = store.edit_tasks(
         &day,
         request.as_deref().map(|id| (id, &command)),
         |tasks, library| action.apply(&day, tasks, library),
-    )
+    )?;
+    let error = sync_local(&store);
+    sync_status(&store, &mut result, error)?;
+    Ok(result)
 }
 
 fn main() -> ExitCode {

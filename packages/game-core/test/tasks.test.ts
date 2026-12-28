@@ -56,3 +56,19 @@ test('untrusted templates are strict and never mutate a save on failure', () => 
     expect(s).toEqual(copy)
   }
 })
+
+test('progress keeps minutes above the goal and two devices instantiate one daily identity', () => {
+  const s = newLife()
+  const task = assign(s, '2026-12-28', { ...presets[2], target: 60 })
+  recordProgress(task, '2026-12-28', 40)
+  recordProgress(task, '2026-12-28', 35)
+  expect(task.plan?.value).toBe(75)
+  expect(task.done).toBe('2026-12-28')
+  recordProgress(task, '2026-12-28', -10)
+  expect(task.plan?.value).toBe(65)
+  expect(task.done).toBe('2026-12-28')
+  const other = structuredClone(s)
+  startDay(s, '2026-12-29')
+  startDay(other, '2026-12-29')
+  expect(s.tasks.at(-1)?.id).toBe(other.tasks.at(-1)?.id)
+})

@@ -12,6 +12,7 @@ pub(crate) fn err(e: rusqlite::Error) -> String {
 }
 
 mod sync;
+mod task_sync;
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
         let mut connection = Connection::open(path).map_err(err)?;
@@ -21,7 +22,7 @@ impl Store {
         let version: i64 = db
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .map_err(err)?;
-        if version > 3 {
+        if version > 4 {
             return Err("存档来自更新的版本，请先升级小满日常".into());
         }
         db.execute_batch("
@@ -43,6 +44,7 @@ impl Store {
             crate::ledger::migrate(&db, &Self::read(&db)?)?;
         }
         sync::prepare(&db)?;
+        task_sync::prepare(&db)?;
         db.commit().map_err(err)?;
         Ok(Self(Mutex::new(connection)))
     }
@@ -230,10 +232,11 @@ impl Store {
         data: &mut Value,
         db: &Connection,
         day: &str,
-        tasks: Vec<Value>,
+        mut tasks: Vec<Value>,
         library: Value,
     ) -> Result<bool> {
         let mut completed = false;
+        task_sync::queue(db, data, day, &mut tasks, &library)?;
         let old = data["tasks"].as_array().ok_or("存档缺少任务列表")?;
         let previous: std::collections::HashMap<_, _> = old
             .iter()

@@ -56,7 +56,7 @@ pub fn sync_status(store: State<'_, Store>, worker: State<'_, Worker>) -> Result
         server: b.as_ref().map(|b| b.server.clone()).unwrap_or_default(),
         username: b.as_ref().map(|b| b.username.clone()).unwrap_or_default(),
         connected: b.is_some_and(|b| b.session.is_some()),
-        pending: store.pending()?,
+        pending: store.pending()? + store.task_pending()?,
         progress,
     })
 }
@@ -150,6 +150,9 @@ async fn push_pull(app: &AppHandle, remote: &Remote, s: &Session) -> Result<()> 
         if !page.more && store.pending()? == 0 {
             break;
         }
+    }
+    if life_store::sync::synchronize_tasks(&store, remote, s).await? {
+        let _ = app.emit("tasks-changed", store.cli_revision()?.0);
     }
     Ok(())
 }
