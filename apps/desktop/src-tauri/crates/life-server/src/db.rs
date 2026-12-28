@@ -25,6 +25,7 @@ pub fn open(path: &Path) -> Result<Connection> {
         owner TEXT, seq INTEGER, event TEXT NOT NULL, body TEXT NOT NULL,
         PRIMARY KEY(owner,seq), UNIQUE(owner,event));")?;
     crate::tasks::prepare(&db)?;
+    crate::management::prepare(&db)?;
     Ok(db)
 }
 
@@ -58,11 +59,11 @@ pub fn authorize(db: &Connection, key: &[u8]) -> Result<String> {
     .optional()?
     .ok_or(Error::Denied)
 }
-fn issue(db: &Connection, owner: String, username: String) -> Result<Session> {
+pub(crate) fn issue(db: &Connection, owner: String, username: String) -> Result<Session> {
     let device = Uuid::new_v4();
     let token = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
     db.execute(
-        "INSERT INTO devices VALUES(?,?,?)",
+        "INSERT INTO devices(id,owner,digest,created) VALUES(?,?,?,unixepoch())",
         params![device.to_string(), owner, digest(&token)],
     )?;
     Ok(Session {

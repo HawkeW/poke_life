@@ -7,7 +7,7 @@
         "title": "小满日常"
       }
     ],
-    "security": { "capabilities": ["companion", "mobile-reminders"] }
+    "security": { "capabilities": ["companion", "mobile-reminders", "storage-tools"] }
   },
   "bundle": { "android": { "minSdkVersion": 26 } }
 }

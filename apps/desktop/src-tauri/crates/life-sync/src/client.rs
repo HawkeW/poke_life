@@ -86,6 +86,19 @@ impl Remote {
     pub async fn exchange_tasks(&self, token: &str, batch: &TaskBatch) -> Result<TaskPage> {
         self.post("tasks", Some(token), batch).await
     }
+    pub async fn devices(&self, token: &str) -> Result<Devices> {
+        self.post("devices", Some(token), ()).await
+    }
+    pub async fn revoke(&self, token: &str, device: uuid::Uuid) -> Result<()> {
+        self.post("revoke", Some(token), Revocation { device })
+            .await
+    }
+    pub async fn invite(&self, token: &str) -> Result<Invitation> {
+        self.post("invite", Some(token), ()).await
+    }
+    pub async fn register(&self, input: Registration) -> Result<Session> {
+        self.post("register", None, input).await
+    }
     pub async fn subscribe(&self, token: &str) -> Result<Socket> {
         let mut req = format!("{}/v1/updates", self.base.replacen("http", "ws", 1))
             .into_client_request()

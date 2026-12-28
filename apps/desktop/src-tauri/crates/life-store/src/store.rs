@@ -11,6 +11,7 @@ pub(crate) fn err(e: rusqlite::Error) -> String {
     e.to_string()
 }
 
+mod backup;
 mod sync;
 mod task_sync;
 impl Store {

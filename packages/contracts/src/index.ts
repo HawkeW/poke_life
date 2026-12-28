@@ -110,3 +110,46 @@ export const syncFeedbackSchema = z.object({
   level: z.number().int().positive().nullable(),
 })
 export type SyncFeedback = z.infer<typeof syncFeedbackSchema>
+const serverUrlSchema = z.url().refine(
+  (value) => {
+    try {
+      const url = new URL(value)
+      return (
+        (url.protocol === 'https:' ||
+          (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) &&
+        !url.username &&
+        !url.password &&
+        !url.search &&
+        !url.hash
+      )
+    } catch {
+      return false
+    }
+  },
+  { message: '请使用 HTTPS 地址，本机调试可使用回环地址' },
+)
+export const devicePairSchema = z.strictObject({
+  kind: z.literal('poke-life-device'),
+  version: z.literal(1),
+  server: serverUrlSchema,
+  code: pairingCodeSchema,
+})
+export type DevicePair = z.infer<typeof devicePairSchema>
+export const devicesSchema = z.object({
+  admin: z.boolean(),
+  devices: z.array(
+    z.object({ id: z.uuid(), current: z.boolean(), created: z.number().int().nonnegative() }),
+  ),
+})
+export type Devices = z.infer<typeof devicesSchema>
+export const invitationSchema = z.object({
+  code: z.string().regex(/^invite_[a-f0-9]{64}$/),
+  expires: z.number().int().positive(),
+})
+export const backupDataSchema = z
+  .string()
+  .max(90 * 1024 * 1024)
+  .regex(/^[A-Za-z0-9+/]*={0,2}$/)
+export const backupHandleSchema = z.object({ id: z.uuid(), snapshot: z.unknown() })
+export const restorePreviewSchema = z.object({ id: z.uuid(), snapshot: snapshotSchema })
+export type RestorePreview = z.infer<typeof restorePreviewSchema>

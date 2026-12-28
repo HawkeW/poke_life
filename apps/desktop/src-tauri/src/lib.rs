@@ -1,3 +1,4 @@
+mod backups;
 mod commands;
 #[cfg(desktop)]
 mod scheduler;
@@ -15,12 +16,23 @@ use tauri::{Emitter, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let builder = tauri::Builder::default();
+    let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_dialog::init());
     #[cfg(mobile)]
     let builder = builder
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
             sync::sync_status,
+            sync::sync_register,
+            sync::sync_devices,
+            sync::sync_invite,
+            sync::sync_revoke,
+            backups::backup_export,
+            backups::backup_preview,
+            backups::backup_commit,
+            backups::backup_cancel,
+            backups::backup_check_path,
             sync::sync_now,
             sync::sync_login,
             sync::sync_logout,
@@ -38,6 +50,15 @@ pub fn run() {
         }))
         .invoke_handler(tauri::generate_handler![
             sync::sync_status,
+            sync::sync_register,
+            sync::sync_devices,
+            sync::sync_invite,
+            sync::sync_revoke,
+            backups::backup_export,
+            backups::backup_preview,
+            backups::backup_commit,
+            backups::backup_cancel,
+            backups::backup_check_path,
             sync::sync_now,
             sync::sync_login,
             sync::sync_logout,
@@ -79,6 +100,7 @@ pub fn run() {
                 windows::show_pet(app.handle(), false)?;
             }
             app.manage(sync::Worker::default());
+            app.manage(backups::Backups::default());
             tauri::async_runtime::spawn(sync::run(app.handle().clone()));
             Ok(())
         })

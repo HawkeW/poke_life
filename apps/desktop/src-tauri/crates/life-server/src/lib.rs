@@ -1,4 +1,5 @@
 mod db;
+mod management;
 mod tasks;
 
 use axum::{
@@ -83,6 +84,39 @@ fn key(headers: &HeaderMap) -> Result<Vec<u8>> {
 async fn login(State(app): State<App>, Json(input): Json<Login>) -> Result<Json<Session>> {
     let _permit = app.logins.try_acquire().map_err(|_| Error::Busy)?;
     app.run(move |db| db::login(db, input)).await.map(Json)
+}
+async fn register(
+    State(app): State<App>,
+    Json(input): Json<life_sync::Registration>,
+) -> Result<Json<Session>> {
+    let _permit = app.logins.try_acquire().map_err(|_| Error::Busy)?;
+    app.run(move |db| management::register(db, input))
+        .await
+        .map(Json)
+}
+async fn devices(State(app): State<App>, headers: HeaderMap) -> Result<Json<life_sync::Devices>> {
+    let key = key(&headers)?;
+    app.run(move |db| management::devices(db, &key))
+        .await
+        .map(Json)
+}
+async fn invite(State(app): State<App>, headers: HeaderMap) -> Result<Json<life_sync::Invitation>> {
+    let key = key(&headers)?;
+    app.run(move |db| management::invite(db, &key))
+        .await
+        .map(Json)
+}
+async fn revoke(
+    State(app): State<App>,
+    headers: HeaderMap,
+    Json(input): Json<life_sync::Revocation>,
+) -> Result<Json<()>> {
+    let key = key(&headers)?;
+    let owner = app
+        .run(move |db| management::revoke(db, &key, input.device))
+        .await?;
+    let _ = app.wake.send(owner);
+    Ok(Json(()))
 }
 async fn code(State(app): State<App>, headers: HeaderMap) -> Result<Json<Pair>> {
     let key = key(&headers)?;
@@ -174,6 +208,10 @@ pub fn router(path: &Path) -> Result<Router> {
     Ok(Router::new()
         .route("/health", get(|| async { "ok" }))
         .route("/v1/login", post(login))
+        .route("/v1/register", post(register))
+        .route("/v1/devices", post(devices))
+        .route("/v1/invite", post(invite))
+        .route("/v1/revoke", post(revoke))
         .route("/v1/code", post(code))
         .route("/v1/pair", post(pair))
         .route("/v1/logout", post(logout))

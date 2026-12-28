@@ -67,6 +67,16 @@ fn connection(store: &Store) -> Result<Option<(Remote, Session)>> {
     let Some(s) = b.session else { return Ok(None) };
     Ok(Some((Remote::new(&b.server)?, s)))
 }
+async fn bind_session(app: &AppHandle, remote: &Remote, session: Session) -> Result<()> {
+    if let Err(e) = app.state::<Store>().bind(remote.base(), session.clone()) {
+        let _ = remote.logout(&session.token).await;
+        return Err(e);
+    }
+    let worker = app.state::<Worker>();
+    *worker.status.lock().map_err(|e| e.to_string())? = Progress::default();
+    worker.wake.notify_one();
+    Ok(())
+}
 #[tauri::command]
 pub async fn sync_login(
     app: AppHandle,
@@ -87,12 +97,55 @@ pub async fn sync_login(
     } else {
         remote.pair(code).await?
     };
-    if let Err(e) = store.bind(remote.base(), session.clone()) {
-        let _ = remote.logout(&session.token).await;
-        return Err(e);
+    bind_session(&app, &remote, session).await
+}
+#[tauri::command]
+pub async fn sync_register(
+    app: AppHandle,
+    server: String,
+    username: String,
+    password: String,
+    invite: String,
+) -> Result<()> {
+    let worker = app.state::<Worker>();
+    let _lock = worker.login.lock().await;
+    if app.state::<Store>().binding()?.is_some() {
+        return Err("注册新玩家请使用未绑定的独立存档".into());
     }
-    *worker.status.lock().map_err(|e| e.to_string())? = Progress::default();
-    worker.wake.notify_one();
+    let remote = Remote::new(&server)?;
+    let session = remote
+        .register(life_sync::Registration {
+            username,
+            password,
+            invite,
+        })
+        .await?;
+    bind_session(&app, &remote, session)
+        .await
+        .map_err(|e| format!("账号已创建，请使用账号登录重试 · {e}"))
+}
+#[tauri::command]
+pub async fn sync_devices(app: AppHandle) -> Result<life_sync::Devices> {
+    let (remote, s) = connection(&app.state::<Store>())?.ok_or("请先登录")?;
+    remote.devices(&s.token).await
+}
+#[tauri::command]
+pub async fn sync_invite(app: AppHandle) -> Result<life_sync::Invitation> {
+    let (remote, s) = connection(&app.state::<Store>())?.ok_or("请先登录")?;
+    remote.invite(&s.token).await
+}
+#[tauri::command]
+pub async fn sync_revoke(app: AppHandle, device: String) -> Result<()> {
+    let worker = app.state::<Worker>();
+    let _lock = worker.login.lock().await;
+    let store = app.state::<Store>();
+    let (remote, s) = connection(&store)?.ok_or("请先登录")?;
+    let device = device.parse().map_err(|_| "无效设备标识")?;
+    remote.revoke(&s.token, device).await?;
+    if device == s.device {
+        store.disconnect(device)?;
+        worker.wake.notify_one();
+    }
     Ok(())
 }
 #[tauri::command]

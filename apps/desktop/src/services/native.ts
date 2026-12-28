@@ -4,6 +4,11 @@ import {
   grantSchema,
   syncStatusSchema,
   syncFeedbackSchema,
+  devicesSchema,
+  invitationSchema,
+  backupDataSchema,
+  backupHandleSchema,
+  restorePreviewSchema,
   type SyncFeedback,
   pairingCodeSchema,
   revisionSchema,
@@ -84,3 +89,50 @@ export const syncLogin = (server: string, username: string, password: string, co
 export const syncLogout = () => invoke<void>('sync_logout')
 export const syncCode = async () => pairingCodeSchema.parse(await invoke('sync_code'))
 export const syncNow = (active = true) => invoke<void>('sync_now', { active })
+export const syncDevices = async () => devicesSchema.parse(await invoke('sync_devices'))
+export const syncInvite = async () => invitationSchema.parse(await invoke('sync_invite'))
+export const syncRevoke = (device: string) => invoke<void>('sync_revoke', { device })
+export const syncRegister = (server: string, username: string, password: string, invite: string) =>
+  invoke<void>('sync_register', { server, username, password, invite })
+export async function exportBackup() {
+  const { save } = await import('@tauri-apps/plugin-dialog')
+  const path = await save({
+    defaultPath: 'poke-life-' + new Date().toISOString().slice(0, 19).replaceAll(':', '-') + '.sqlite3',
+    filters: [{ name: 'Poke Life 存档', extensions: ['sqlite3'] }],
+  })
+  if (!path) return false
+  await invoke('backup_check_path', { path })
+  const encoded = backupDataSchema.parse(await invoke('backup_export'))
+  const bytes = Uint8Array.from(atob(encoded), (char) => char.charCodeAt(0))
+  const { writeFile, readFile } = await import('@tauri-apps/plugin-fs')
+  await writeFile(path, bytes)
+  const saved = await readFile(path)
+  if (saved.length !== bytes.length || saved.some((value, index) => value !== bytes[index]))
+    throw new Error('备份文件复读校验失败，请另选保存位置')
+  return true
+}
+export async function previewBackup() {
+  const { open } = await import('@tauri-apps/plugin-dialog')
+  const path = await open({
+    multiple: false,
+    filters: [{ name: 'Poke Life 存档', extensions: ['sqlite3'] }],
+  })
+  if (!path || Array.isArray(path)) return
+  await invoke('backup_check_path', { path })
+  const { readFile, stat } = await import('@tauri-apps/plugin-fs')
+  if ((await stat(path)).size > 64 * 1024 * 1024) throw new Error('备份不能超过 64 MiB')
+  const bytes = await readFile(path)
+  if (bytes.length > 64 * 1024 * 1024) throw new Error('备份不能超过 64 MiB')
+  const parts: string[] = []
+  for (let i = 0; i < bytes.length; i += 8192)
+    parts.push(String.fromCharCode(...bytes.subarray(i, i + 8192)))
+  const handle = backupHandleSchema.parse(await invoke('backup_preview', { data: btoa(parts.join('')) }))
+  try {
+    return restorePreviewSchema.parse(handle)
+  } catch (error) {
+    await cancelBackup(handle.id)
+    throw error
+  }
+}
+export const cancelBackup = (id: string) => invoke<void>('backup_cancel', { id })
+export const restoreBackup = (id: string) => invoke<string>('backup_commit', { id })
