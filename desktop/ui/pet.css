@@ -1,0 +1,90 @@
+* {
+  box-sizing: border-box;
+  user-select: none;
+}
+body {
+  margin: 0;
+  font:
+    600 13px 'Microsoft YaHei UI',
+    'PingFang SC',
+    sans-serif;
+  color: #60452d;
+  overflow: hidden;
+  background: transparent;
+}
+button {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+button:focus-visible {
+  outline: 2px solid #79ae65;
+}
+#pet {
+  position: absolute;
+  left: 13px;
+  bottom: 9px;
+  width: 192px;
+  height: 192px;
+  background: url(pet.webp) 0 0/400% 300%;
+  cursor: grab;
+  filter: drop-shadow(0 6px 3px #51360538);
+}
+#pet:active {
+  cursor: grabbing;
+}
+output,
+#actions {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #fffbea;
+  border: 2px solid #fff;
+  border-radius: 18px;
+  white-space: nowrap;
+  box-shadow:
+    0 3px 1px #9b713d66,
+    0 4px 10px #84583528;
+}
+output {
+  top: 5px;
+  padding: 6px 13px;
+  z-index: 1;
+  pointer-events: none;
+}
+output:after {
+  content: '';
+  position: absolute;
+  bottom: -8px;
+  left: 46%;
+  border-top: 9px solid #fffbea;
+  border-inline: 7px solid transparent;
+}
+#actions {
+  bottom: 5px;
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+html:hover #actions,
+#actions:has(:focus-visible) {
+  opacity: 1;
+}
+#actions button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 20px;
+  padding: 4px 9px;
+}
+#actions button:hover {
+  background: #f7eaca;
+}
+svg {
+  width: 19px;
+  height: 19px;
+}

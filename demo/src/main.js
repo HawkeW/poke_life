@@ -59,10 +59,19 @@ for (let i = 0; i < 28; i++) {
   $('dust').append(dot)
 }
 const key = 'poke-life:v1'
+const desktop = window.pokeStore
 let state
-try {
-  state = JSON.parse(localStorage.getItem(key))
-} catch {}
+if (desktop) {
+  state = await desktop.read(({ day, cups }) => {
+    if (!state) return
+    state.days[day] = { cups }
+    render()
+  })
+} else {
+  try {
+    state = JSON.parse(localStorage.getItem(key))
+  } catch {}
+}
 state ??= newLife()
 let day = dateKey(),
   messageTimer
@@ -83,12 +92,28 @@ function notice(text, undo) {
   messageTimer = setTimeout(() => (el.hidden = true), undo ? 4800 : 2500)
 }
 function save() {
+  if (desktop) {
+    desktop.save(state).catch(() => notice('本机存档写入失败'))
+    render()
+    return
+  }
   try {
     localStorage.setItem(key, JSON.stringify(state))
   } catch {
     notice('浏览器存储不可用，当前进度仅本次有效')
   }
   render()
+}
+function changeWater(key, delta) {
+  recordWater(state, key, delta)
+  if (desktop) {
+    desktop.drink(key, delta).catch(() => {
+      recordWater(state, key, -delta)
+      render()
+      notice('喝水记录未保存')
+    })
+    render()
+  } else save()
 }
 let audio
 let musicGain
@@ -240,16 +265,14 @@ function act(kind) {
   tick()
   if (kind === 'drink') {
     const key = day
-    recordWater(state, day, 1)
+    changeWater(day, 1)
     const cups = state.days[day].cups
     const met = cups === goal
     world.show('drink', met ? '八杯达成！' : '咕噜咕噜～')
     notice('第 ' + cups + ' 杯 · 健康 +' + waterXP, () => {
-      recordWater(state, key, -1)
-      save()
+      changeWater(key, -1)
     })
     pop(470)
-    save()
   } else if (kind === 'travel') {
     pop(330)
   } else if (kind === 'sea') {
@@ -318,9 +341,8 @@ function journal() {
       btn.textContent = '撤销今天的一杯'
       btn.onclick = () => {
         tick()
-        if (key === day) recordWater(state, key, -1)
+        if (key === day) changeWater(key, -1)
         $('notice').hidden = true
-        save()
         journal()
       }
       section.append(btn)
@@ -335,7 +357,7 @@ $('settings').onclick = () => {
     `<form>角色昵称<p><input aria-label="角色昵称" maxlength="8" required></p><div class="row"><button class="primary">保存</button></div></form>
     <label class="row" for="music">背景音乐<input type="range" min="0" max="100" id="music"><output for="music" id="volume"></output></label>
     <p>拖动转动视角，滚轮缩放。点绿色的门出门，在小星球上点草地或小路散步，点红顶小屋回办公室。</p>
-    <p>进度保存在当前浏览器中。点击时钟查看每日记录。</p>`,
+    <p>进度保存在${desktop ? '这台电脑' : '当前浏览器'}中。点击时钟查看每日记录。</p>`,
   )
   const music = $('music')
   music.value = state.musicVolume ?? 30
@@ -361,7 +383,7 @@ tick()
 setInterval(tick, 10000)
 window.addEventListener('focus', tick)
 window.addEventListener('storage', (e) => {
-  if (e.key === key && e.newValue) {
+  if (!desktop && e.key === key && e.newValue) {
     state = JSON.parse(e.newValue)
     modal.close()
     $('notice').hidden = true

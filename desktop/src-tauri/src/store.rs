@@ -1,0 +1,234 @@
+use chrono::Local;
+use rusqlite::{params, Connection};
+use serde_json::{json, Value};
+use std::{path::Path, sync::Mutex};
+use uuid::Uuid;
+
+pub type Result<T> = std::result::Result<T, String>;
+pub struct Store(Mutex<Connection>);
+fn err(e: rusqlite::Error) -> String {
+    e.to_string()
+}
+
+impl Store {
+    pub fn open(path: &Path) -> Result<Self> {
+        let db = Connection::open(path).map_err(err)?;
+        let version: i64 = db
+            .query_row("PRAGMA user_version", [], |r| r.get(0))
+            .map_err(err)?;
+        if version > 1 {
+            return Err("存档来自更新的版本，请先升级小满日常".into());
+        }
+        db.execute_batch("
+          CREATE TABLE IF NOT EXISTS events(
+            id TEXT PRIMARY KEY, occurred_at TEXT NOT NULL, local_day TEXT NOT NULL, kind TEXT NOT NULL, payload TEXT NOT NULL);
+          CREATE TABLE IF NOT EXISTS snapshot (
+            singleton INTEGER PRIMARY KEY CHECK(singleton=1), body TEXT NOT NULL);
+          CREATE TABLE IF NOT EXISTS device(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+          PRAGMA user_version=1;").map_err(err)?;
+        db.execute(
+            "INSERT OR IGNORE INTO snapshot VALUES(1,?)",
+            [json!({
+                "name":"小满","started":Local::now().date_naive().to_string(),"days":{},"tasks":[]
+            })
+            .to_string()],
+        )
+        .map_err(err)?;
+        Ok(Self(Mutex::new(db)))
+    }
+
+    fn read(db: &Connection) -> Result<Value> {
+        let text: String = db
+            .query_row("SELECT body FROM snapshot WHERE singleton=1", [], |r| {
+                r.get(0)
+            })
+            .map_err(err)?;
+        serde_json::from_str(&text).map_err(|e| e.to_string())
+    }
+
+    pub fn snapshot(&self) -> Result<Value> {
+        let db = self.0.lock().map_err(|e| e.to_string())?;
+        let mut data = Self::read(&db)?;
+        if let Some(settings) = Self::get(&db, "sound")? {
+            data["musicVolume"] = settings["musicVolume"].clone();
+            data["sound"] = settings["sound"].clone();
+        } else {
+            data["musicVolume"] = json!(30);
+            data["sound"] = json!(true);
+        }
+        Ok(data)
+    }
+
+    fn get(db: &Connection, key: &str) -> Result<Option<Value>> {
+        use rusqlite::OptionalExtension;
+        let value: Option<String> = db
+            .query_row("SELECT value FROM device WHERE key=?", [key], |r| r.get(0))
+            .optional()
+            .map_err(err)?;
+        value
+            .map(|s| serde_json::from_str(&s).map_err(|e| e.to_string()))
+            .transpose()
+    }
+    pub fn device(&self, key: &str) -> Result<Option<Value>> {
+        let db = self.0.lock().map_err(|e| e.to_string())?;
+        Self::get(&db, key)
+    }
+    pub fn set_device(&self, key: &str, value: Value) -> Result<()> {
+        let db = self.0.lock().map_err(|e| e.to_string())?;
+        db.execute(
+            "INSERT OR REPLACE INTO device VALUES(?,?)",
+            params![key, value.to_string()],
+        )
+        .map_err(err)?;
+        Ok(())
+    }
+
+    // Update the event log and its materialized view in one transaction.
+    fn update(&self, apply: impl FnOnce(&mut Value, &Connection) -> Result<()>) -> Result<Value> {
+        let mut db = self.0.lock().map_err(|e| e.to_string())?;
+        let tx = db.transaction().map_err(err)?;
+        let mut data = Self::read(&tx)?;
+        apply(&mut data, &tx)?;
+        tx.execute(
+            "UPDATE snapshot SET body=? WHERE singleton=1",
+            [data.to_string()],
+        )
+        .map_err(err)?;
+        tx.commit().map_err(err)?;
+        Ok(data)
+    }
+
+    fn append(db: &Connection, id: &str, day: &str, kind: &str, payload: &Value) -> Result<bool> {
+        let n = db
+            .execute(
+                "INSERT INTO events VALUES (?,?,?,?,?) ON CONFLICT(id) DO NOTHING",
+                params![
+                    id,
+                    Local::now().to_rfc3339(),
+                    day,
+                    kind,
+                    payload.to_string()
+                ],
+            )
+            .map_err(err)?;
+        Ok(n == 1)
+    }
+
+    pub fn water(&self, id: &str, day: &str, delta: i32) -> Result<i64> {
+        if !matches!(delta, -1 | 1)
+            || id.is_empty()
+            || chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").is_err()
+        {
+            return Err("无效打卡".into());
+        }
+        let data = self.update(|data, db| {
+            let cups = data["days"][day]["cups"].as_i64().unwrap_or(0);
+            if cups == 0 && delta < 0 {
+                return Ok(());
+            }
+            if Self::append(db, id, day, "water", &json!(delta))? {
+                data["days"][day]["cups"] = json!(cups + i64::from(delta));
+            }
+            Ok(())
+        })?;
+        Ok(data["days"][day]["cups"].as_i64().unwrap_or(0))
+    }
+
+    // Only the room edits tasks. A stale room snapshot must never overwrite tray drinks.
+    pub fn save_room(
+        &self,
+        tasks: Vec<Value>,
+        name: String,
+        sound: bool,
+        volume: u8,
+    ) -> Result<()> {
+        self.update(|data, db| {
+            let day = Local::now().date_naive().to_string();
+            let old = data["tasks"].as_array().ok_or("存档缺少任务列表")?;
+            for task in &tasks {
+                if !task["id"].is_string() {
+                    return Err("无效任务".into());
+                }
+                if !old.iter().any(|t| t == task) {
+                    Self::append(db, &Uuid::new_v4().to_string(), &day, "task", task)?;
+                }
+            }
+            if data["name"] != name {
+                Self::append(db, &Uuid::new_v4().to_string(), &day, "name", &json!(name))?;
+            }
+            data["name"] = json!(name);
+            data["tasks"] = Value::Array(tasks);
+            let prefs = json!({"sound":sound,"musicVolume":volume.min(100)});
+            db.execute(
+                "INSERT OR REPLACE INTO device VALUES('sound',?)",
+                [prefs.to_string()],
+            )
+            .map_err(err)?;
+            Ok(())
+        })?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn reopen_preserves_progress_and_rolls_back_invalid_edits() {
+        let path = std::env::temp_dir().join(format!("poke-life-{}.sqlite3", Uuid::new_v4()));
+        let task = json!({"id":"t1","title":"看书","done":"2026-12-28"});
+        {
+            let store = Store::open(&path).unwrap();
+            store
+                .save_room(vec![task.clone()], "满满".into(), false, 25)
+                .unwrap();
+            store.water("a", "2026-12-28", 1).unwrap();
+            store.water("b", "2026-12-28", 1).unwrap();
+            store.water("c", "2026-12-28", -1).unwrap();
+            let invalid = vec![json!({"id":"t2"}), json!({})];
+            assert!(store.save_room(invalid, "新名字".into(), true, 0).is_err());
+        }
+        {
+            let store = Store::open(&path).unwrap();
+            let s = store.snapshot().unwrap();
+            assert_eq!(s["tasks"], json!([task]));
+            assert_eq!(s["days"]["2026-12-28"]["cups"], 1);
+            assert_eq!(s["name"], "满满");
+            assert_eq!(s["musicVolume"], 25);
+            let db = store.0.lock().unwrap();
+            let events: i64 = db
+                .query_row("SELECT count(*) FROM events", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(events, 5);
+        }
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn independent_devices_and_retry_safe_drinks() {
+        let a = Store::open(Path::new(":memory:")).unwrap();
+        let b = Store::open(Path::new(":memory:")).unwrap();
+        for _ in 0..2 {
+            assert_eq!(a.water("d1", "2026-12-28", 1).unwrap(), 1)
+        }
+        assert_eq!(a.water("d2", "2026-12-29", -1).unwrap(), 0);
+        a.save_room(
+            vec![json!({"id":"t1","title":"读书"})],
+            "小满".into(),
+            false,
+            7,
+        )
+        .unwrap();
+        let s = a.snapshot().unwrap();
+        assert_eq!(s["days"]["2026-12-28"]["cups"], 1);
+        assert_eq!(s["musicVolume"], 7);
+        assert_eq!(b.snapshot().unwrap()["days"], json!({}));
+        assert_eq!(b.snapshot().unwrap()["musicVolume"], 30);
+        let db = a.0.lock().unwrap();
+        assert_eq!(
+            db.query_row("SELECT count(*) FROM events", [], |r| r.get::<_, i32>(0))
+                .unwrap(),
+            2
+        );
+    }
+}
