@@ -9,7 +9,7 @@ import {
   onPetVisible,
   snooze,
   startRest,
-  readLife,
+  readCups,
   drink,
   onWater,
   onReminder,
@@ -72,11 +72,15 @@ function move(e: PointerEvent) {
 }
 const room = () => openRoom().catch(() => react('小屋打开失败'))
 const water = () => drink(dateKey()).catch(() => react('打卡失败，请重试'))
+let revision = 0
 async function refresh() {
+  const request = ++revision
   try {
-    const state = await readLife()
-    day = dateKey()
-    cups.value = state.days[day]?.cups ?? 0
+    const today = dateKey()
+    const count = await readCups(today)
+    if (request !== revision) return
+    day = today
+    cups.value = count
   } catch {
     react('无法读取本机存档')
   }
@@ -85,6 +89,7 @@ const listeners = [
   onTaskCompleted(celebrate),
   onWater((event) => {
     if (event.day !== dateKey()) return
+    revision++
     day = event.day
     cups.value = event.cups
     if (event.delta > 0) sip(event.cups)

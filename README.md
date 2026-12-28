@@ -1,6 +1,6 @@
 # Poke Life · 小满日常
 
-[桌面版 v0.2.1](apps/desktop/README.md) 提供系统托盘和透明桌宠。鼠标移到小满身上即可喝水打卡，双击打开 3D 小屋。Windows 和 Mac 各自在本机保存进度。
+[桌面版 v0.2.2](apps/desktop/README.md) 提供系统托盘和透明桌宠。鼠标移到小满身上即可喝水打卡，双击打开 3D 小屋。Windows 和 Mac 各自在本机保存进度。
 
 ## 开发
 

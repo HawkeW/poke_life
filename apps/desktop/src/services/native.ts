@@ -11,6 +11,7 @@ import {
 } from '@poke-life/contracts'
 
 export const readLife = async () => snapshotSchema.parse(await invoke('snapshot'))
+export const readCups = (day: string) => invoke<number>('daily_cups', { day })
 export const drink = (day: string, delta: 1 | -1 = 1) =>
   invoke<number>('water', { day, delta, id: crypto.randomUUID() })
 export const openRoom = () => invoke<void>('open_room')

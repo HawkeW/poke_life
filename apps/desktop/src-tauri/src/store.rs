@@ -46,6 +46,17 @@ impl Store {
         serde_json::from_str(&text).map_err(|e| e.to_string())
     }
 
+    // The pet only needs today's count. Keep task history and settings out of its IPC payload.
+    pub fn cups(&self, day: chrono::NaiveDate) -> Result<i64> {
+        let db = self.0.lock().map_err(|e| e.to_string())?;
+        db.query_row(
+            "SELECT COALESCE(json_extract(body, ?1), 0) FROM snapshot WHERE singleton=1",
+            [format!("$.days.{day}.cups")],
+            |r| r.get(0),
+        )
+        .map_err(err)
+    }
+
     pub fn snapshot(&self) -> Result<Value> {
         let db = self.0.lock().map_err(|e| e.to_string())?;
         let mut data = Self::read(&db)?;
@@ -181,6 +192,19 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pet_count_matches_drinks_undo_and_rollover() {
+        let store = Store::open(Path::new(":memory:")).unwrap();
+        let key = "2026-12-28";
+        let day = key.parse::<chrono::NaiveDate>().unwrap();
+        assert_eq!(store.cups(day).unwrap(), 0);
+        store.water("a", key, 1).unwrap();
+        store.water("b", key, 1).unwrap();
+        store.water("c", key, -1).unwrap();
+        assert_eq!(store.cups(day).unwrap(), 1);
+        assert_eq!(store.cups(day.succ_opt().unwrap()).unwrap(), 0);
+    }
+
     #[test]
     fn only_newly_completed_tasks_celebrate() {
         let store = Store::open(Path::new(":memory:")).unwrap();

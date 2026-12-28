@@ -125,11 +125,10 @@ pub fn start(app: &AppHandle) -> crate::store::Result<()> {
             continue;
         }
         if kind == Reminder::Water {
-            let day = now.date_naive().to_string();
-            let Ok(s) = handle.state::<Store>().snapshot() else {
+            let Ok(cups) = handle.state::<Store>().cups(now.date_naive()) else {
                 continue;
             };
-            if s["days"][&day]["cups"].as_i64().unwrap_or(0) >= 8 {
+            if cups >= 8 {
                 continue;
             }
         }
