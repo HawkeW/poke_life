@@ -31,22 +31,36 @@ pub(crate) fn daily_cups(store: State<Store>, day: String) -> store::Result<i64>
     store.cups(day.parse().map_err(|_| "无效日期".to_owned())?)
 }
 
-#[tauri::command]
-pub(crate) fn save_room(
-    app: AppHandle,
-    store: State<Store>,
+#[derive(Deserialize)]
+pub(crate) struct RoomUpdate {
     tasks: Vec<Task>,
     library: Value,
     name: String,
     sound: bool,
     volume: u8,
+    revision: u64,
+}
+
+#[tauri::command]
+pub(crate) fn save_room(
+    app: AppHandle,
+    store: State<Store>,
+    update: RoomUpdate,
 ) -> store::Result<()> {
+    let RoomUpdate {
+        tasks,
+        library,
+        name,
+        sound,
+        volume,
+        revision,
+    } = update;
     let tasks = tasks
         .into_iter()
         .map(serde_json::to_value)
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
-    if store.save_room(tasks, name, sound, volume, library)? {
+    if store.save_room(tasks, name, sound, volume, library, revision)? {
         let _ = app.emit_to("pet", "task-completed", ());
     }
     Ok(())

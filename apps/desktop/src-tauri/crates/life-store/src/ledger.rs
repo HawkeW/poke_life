@@ -1,4 +1,4 @@
-//! One immutable grant per source event. Corrections remember the original grant.
+//! One immutable grant per source event shared by the room and CLI.
 use crate::store::{err, Result};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
@@ -174,6 +174,7 @@ mod tests {
                 true,
                 30,
                 json!({"skills":[]}),
+                0,
             )
         };
         let mut t = json!({"id":"x","title":"拍日落","done":null,"plan":{"xp":{"life":30,"创造":20,"skill/photo":30}}});

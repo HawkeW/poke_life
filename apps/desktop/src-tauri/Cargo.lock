@@ -1840,6 +1840,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "life-store"
+version = "0.3.4"
+dependencies = [
+ "chrono",
+ "dirs",
+ "icu_normalizer",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
 name = "link-section"
 version = "0.19.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2411,10 +2424,10 @@ dependencies = [
 
 [[package]]
 name = "poke-life"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "chrono",
- "rusqlite",
+ "life-store",
  "serde",
  "serde_json",
  "tauri",

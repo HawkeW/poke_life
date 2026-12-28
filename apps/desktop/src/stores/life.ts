@@ -45,11 +45,15 @@ export const useLife = defineStore('life', () => {
     }
   }
   let updates = Promise.resolve()
-  function syncGrants() {
+  function syncGrants(reloadTasks = false) {
     updates = updates
       .then(async () => {
         const list = (state.value.grants ??= [])
-        const entries = await native.readGrants(list.at(-1)?.seq ?? 0)
+        const cursor = list.at(-1)?.seq ?? 0
+        const snapshot = reloadTasks ? await native.readLife() : undefined
+        const entries = snapshot
+          ? (snapshot.grants ?? []).filter((g) => g.seq > cursor)
+          : await native.readGrants(cursor)
         if (
           !state.value.souvenir &&
           entries.some((g) => g.source === 'water/' + g.day + '/' + goal && !g.reverses)
@@ -58,6 +62,18 @@ export const useLife = defineStore('life', () => {
         }
         const previous = stats.value.level
         const before = knownSkills(library.value.skills, stats.value.totals)
+        if (snapshot && (snapshot.cliRevision ?? 0) > (state.value.cliRevision ?? 0)) {
+          // Keep open task editors attached to the same reactive objects.
+          const existing = new Map(state.value.tasks.map((t) => [t.id, t]))
+          state.value.tasks = snapshot.tasks.map((t) =>
+            Object.assign(existing.get(t.id) ?? {}, { deleted: undefined }, t),
+          )
+          state.value.library = snapshot.library ?? { skills: [] }
+          state.value.cliRevision = snapshot.cliRevision
+          state.value.name = snapshot.name
+          state.value.sound = snapshot.sound
+          state.value.musicVolume = snapshot.musicVolume
+        }
         list.push(...entries)
         const messages: string[] = []
         if (stats.value.level > previous) messages.push('人生升级 Lv.' + stats.value.level)
@@ -71,34 +87,44 @@ export const useLife = defineStore('life', () => {
       .catch(() => notify('成长记录读取失败，请重开小屋'))
     return updates
   }
-  let waterRevision = 0
+  let externalRevision = 0
   const subscription = native.onWater(({ day: key, cups }) => {
     tick()
-    waterRevision++
+    externalRevision++
     state.value.days[key] = { cups }
     if (ready.value) void syncGrants()
   })
+  const taskSubscription = native.onTasksChanged((revision) => {
+    externalRevision++
+    if (ready.value && revision > (state.value.cliRevision ?? 0)) void syncGrants(true)
+  })
   async function init() {
-    await subscription
+    await Promise.all([subscription, taskSubscription])
     let revision
     do {
-      revision = waterRevision
+      revision = externalRevision
       state.value = await native.readLife()
-    } while (revision !== waterRevision)
+    } while (revision !== externalRevision)
     state.value.library ??= { skills: [] }
     ready.value = true
     if (startDay(state.value, day.value)) save()
   }
   onScopeDispose(() => {
     window.clearTimeout(timer)
+    void taskSubscription.then((stop) => stop())
     void subscription.then((stop) => stop())
   })
   function save() {
     if (!ready.value) return
     return native
       .saveRoom(state.value)
-      .then(syncGrants)
-      .catch(() => notify('本机存档写入失败'))
+      .then(() => syncGrants())
+      .catch(async (error) => {
+        if (error === 'STALE_ROOM') {
+          await syncGrants(true)
+          notify('任务刚由外部更新，本次修改未保存，请重试')
+        } else notify('本机存档写入失败')
+      })
   }
   async function water() {
     tick()

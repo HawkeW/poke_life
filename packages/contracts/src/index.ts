@@ -58,7 +58,9 @@ export const taskSchema = z.looseObject({
     .optional(),
   deleted: z.boolean().optional(),
 })
+export const revisionSchema = z.number().int().nonnegative()
 export const snapshotSchema = z.object({
+  cliRevision: revisionSchema.optional(),
   souvenir: z
     .object({
       grant: z.string(),
@@ -85,6 +87,9 @@ export const waterEventSchema = z.object({
 export type WaterEvent = z.infer<typeof waterEventSchema>
 export type Snapshot = z.infer<typeof snapshotSchema>
 export type Task = z.infer<typeof taskSchema>
-export type RoomUpdate = Pick<Snapshot, 'tasks' | 'library' | 'name' | 'sound'> & { volume: number }
+export type RoomUpdate = Pick<Snapshot, 'tasks' | 'library' | 'name' | 'sound'> & {
+  volume: number
+  revision: number
+}
 export const reminderSchema = z.enum(['water', 'rest'])
 export type Reminder = z.infer<typeof reminderSchema>

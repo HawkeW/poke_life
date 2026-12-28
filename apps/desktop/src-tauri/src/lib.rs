@@ -1,7 +1,6 @@
 mod commands;
-mod ledger;
 mod scheduler;
-mod store;
+use life_store::store;
 mod tray;
 mod windows;
 

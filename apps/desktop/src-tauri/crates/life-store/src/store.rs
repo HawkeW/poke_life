@@ -1,4 +1,5 @@
 use chrono::Local;
+use rusqlite::TransactionBehavior;
 use rusqlite::{params, Connection};
 use serde_json::{json, Value};
 use std::{path::Path, sync::Mutex};
@@ -13,7 +14,9 @@ pub(crate) fn err(e: rusqlite::Error) -> String {
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
         let mut connection = Connection::open(path).map_err(err)?;
-        let db = connection.transaction().map_err(err)?;
+        let db = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(err)?;
         let version: i64 = db
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .map_err(err)?;
@@ -68,8 +71,10 @@ impl Store {
     }
 
     pub fn snapshot(&self) -> Result<Value> {
-        let db = self.0.lock().map_err(|e| e.to_string())?;
+        let mut guard = self.0.lock().map_err(|e| e.to_string())?;
+        let db = guard.transaction().map_err(err)?;
         let mut data = Self::read(&db)?;
+        data["cliRevision"] = json!(Self::revision(&db)?.0);
         data["grants"] = json!(crate::ledger::read(&db, 0)?);
         if let Some(settings) = Self::get(&db, "sound")? {
             data["musicVolume"] = settings["musicVolume"].clone();
@@ -78,6 +83,7 @@ impl Store {
             data["musicVolume"] = json!(30);
             data["sound"] = json!(true);
         }
+        db.commit().map_err(err)?;
         Ok(data)
     }
 
@@ -108,11 +114,13 @@ impl Store {
     // Update the event log and its materialized view in one transaction.
     fn update(&self, apply: impl FnOnce(&mut Value, &Connection) -> Result<()>) -> Result<Value> {
         let mut db = self.0.lock().map_err(|e| e.to_string())?;
-        let tx = db.transaction().map_err(err)?;
+        let tx = db
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(err)?;
         let mut data = Self::read(&tx)?;
         apply(&mut data, &tx)?;
         tx.execute(
-            "UPDATE snapshot SET body=? WHERE singleton=1",
+            "UPDATE snapshot SET body=?1 WHERE singleton=1 AND body<>?1",
             [data.to_string()],
         )
         .map_err(err)?;
@@ -194,7 +202,118 @@ impl Store {
         Ok(())
     }
 
-    // Only the room edits tasks. A stale room snapshot must never overwrite tray drinks.
+    fn revision(db: &Connection) -> Result<(u64, u64)> {
+        let marker = Self::get(db, "cli")?.unwrap_or(json!([0, 0]));
+        serde_json::from_value(marker).map_err(|e| e.to_string())
+    }
+
+    pub fn cli_revision(&self) -> Result<(u64, u64)> {
+        let db = self.0.lock().map_err(|e| e.to_string())?;
+        Self::revision(&db)
+    }
+
+    fn write_tasks(
+        data: &mut Value,
+        db: &Connection,
+        day: &str,
+        tasks: Vec<Value>,
+        library: Value,
+    ) -> Result<bool> {
+        let mut completed = false;
+        let old = data["tasks"].as_array().ok_or("存档缺少任务列表")?;
+        let previous: std::collections::HashMap<_, _> = old
+            .iter()
+            .filter_map(|t| t["id"].as_str().map(|id| (id, t)))
+            .collect();
+        let mut ids = std::collections::HashSet::new();
+        for task in &tasks {
+            let id = task["id"].as_str().ok_or("无效任务")?;
+            if id.is_empty() || !ids.insert(id) {
+                return Err("任务标识不能为空或重复".into());
+            }
+            let before = previous.get(id).copied();
+            if task["done"].is_string()
+                && task["deleted"] != true
+                && before.is_some_and(|t| t["done"].is_null())
+            {
+                completed = true;
+            }
+            if before != Some(task) {
+                let event = Uuid::new_v4().to_string();
+                let date = task["done"].as_str().unwrap_or(day);
+                Self::append(db, &event, date, "task", task)?;
+                crate::ledger::task(db, &event, before, task)?;
+            }
+        }
+        if !library["skills"].is_array() {
+            return Err("无效技能库".into());
+        }
+        if data["library"] != library {
+            Self::append(db, &Uuid::new_v4().to_string(), day, "library", &library)?;
+            data["library"] = library;
+        }
+
+        data["tasks"] = Value::Array(tasks);
+        Ok(completed)
+    }
+
+    // Read, apply and settle under one SQLite writer lock, even across processes.
+    pub fn edit_tasks(
+        &self,
+        day: &str,
+        request: Option<(&str, &Value)>,
+        edit: impl FnOnce(&mut Vec<Value>, &mut Value) -> Result<Value>,
+    ) -> Result<Value> {
+        let mut result = Value::Null;
+        self.update(|data, db| {
+            if let Some((id, command)) = request {
+                use rusqlite::OptionalExtension;
+                let prior: Option<String> = db
+                    .query_row(
+                        "SELECT payload FROM events WHERE id=?",
+                        [format!("cli/{id}")],
+                        |r| r.get(0),
+                    )
+                    .optional()
+                    .map_err(err)?;
+                if let Some(text) = prior {
+                    let saved: Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+                    if saved["command"] != *command {
+                        return Err("请求标识已用于其他操作".into());
+                    }
+                    result = saved["result"].clone();
+                    result["replayed"] = json!(true);
+                    return Ok(());
+                }
+            }
+            let mut tasks = data["tasks"].as_array().ok_or("存档缺少任务列表")?.clone();
+            let mut library = data.get("library").cloned().unwrap_or(json!({"skills":[]}));
+            let original = library.clone();
+            result = edit(&mut tasks, &mut library)?;
+            if Some(&tasks) != data["tasks"].as_array() || library != original {
+                let completed = Self::write_tasks(data, db, day, tasks, library)?;
+                let (seq, count) = Self::revision(db)?;
+                let marker = json!([seq + 1, count + u64::from(completed)]);
+                db.execute(
+                    "INSERT OR REPLACE INTO device VALUES('cli',?)",
+                    [marker.to_string()],
+                )
+                .map_err(err)?;
+            }
+            if let Some((id, command)) = request {
+                Self::append(
+                    db,
+                    &format!("cli/{id}"),
+                    day,
+                    "cli",
+                    &json!({"command":command,"result":result}),
+                )?;
+            }
+            Ok(())
+        })?;
+        Ok(result)
+    }
+
     pub fn save_room(
         &self,
         tasks: Vec<Value>,
@@ -202,41 +321,19 @@ impl Store {
         sound: bool,
         volume: u8,
         library: Value,
+        revision: u64,
     ) -> Result<bool> {
         let mut completed = false;
         self.update(|data, db| {
             let day = Local::now().date_naive().to_string();
-            let old = data["tasks"].as_array().ok_or("存档缺少任务列表")?;
-            for task in &tasks {
-                if !task["id"].is_string() {
-                    return Err("无效任务".into());
-                }
-                let before = old.iter().find(|t| t["id"] == task["id"]);
-                if task["done"].is_string()
-                    && task["deleted"] != true
-                    && before.is_some_and(|t| t["done"].is_null())
-                {
-                    completed = true;
-                }
-                if before != Some(task) {
-                    let event = Uuid::new_v4().to_string();
-                    let date = task["done"].as_str().unwrap_or(&day);
-                    Self::append(db, &event, date, "task", task)?;
-                    crate::ledger::task(db, &event, before, task)?;
-                }
+            if Self::revision(db)?.0 != revision {
+                return Err("STALE_ROOM".into());
             }
+            completed = Self::write_tasks(data, db, &day, tasks, library)?;
             if data["name"] != name {
                 Self::append(db, &Uuid::new_v4().to_string(), &day, "name", &json!(name))?;
             }
-            if !library["skills"].is_array() {
-                return Err("无效技能库".into());
-            }
-            if data["library"] != library {
-                Self::append(db, &Uuid::new_v4().to_string(), &day, "library", &library)?;
-                data["library"] = library.clone();
-            }
             data["name"] = json!(name);
-            data["tasks"] = Value::Array(tasks);
             let prefs = json!({"sound":sound,"musicVolume":volume.min(100)});
             db.execute(
                 "INSERT OR REPLACE INTO device VALUES('sound',?)",
@@ -300,7 +397,7 @@ mod tests {
         let store = Store::open(Path::new(":memory:")).unwrap();
         let save = |task: Value| {
             store
-                .save_room(vec![task], "小满".into(), true, 30, json!({"skills":[]}))
+                .save_room(vec![task], "小满".into(), true, 30, json!({"skills":[]}), 0)
                 .unwrap()
         };
         let mut task = json!({"id":"a","done":null});
@@ -327,6 +424,7 @@ mod tests {
                     false,
                     25,
                     json!({"skills":[]}),
+                    0,
                 )
                 .unwrap();
             store.water("a", "2026-12-28", 1).unwrap();
@@ -334,7 +432,7 @@ mod tests {
             store.water("c", "2026-12-28", -1).unwrap();
             let invalid = vec![json!({"id":"t2"}), json!({})];
             assert!(store
-                .save_room(invalid, "新名字".into(), true, 0, json!({"skills":[]}))
+                .save_room(invalid, "新名字".into(), true, 0, json!({"skills":[]}), 0)
                 .is_err());
         }
         {
@@ -367,6 +465,7 @@ mod tests {
             false,
             7,
             json!({"skills":[]}),
+            0,
         )
         .unwrap();
         let s = a.snapshot().unwrap();

@@ -1,0 +1,69 @@
+import { afterEach, test, vi, expect } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { newLife } from '@poke-life/game-core'
+import type { Snapshot } from '@poke-life/contracts'
+import { useLife } from './life'
+import * as native from '../services/native'
+
+vi.mock('../services/native', () => ({
+  onWater: vi.fn(async () => () => {}),
+  onTasksChanged: vi.fn(async () => () => {}),
+  readLife: vi.fn(),
+  readGrants: vi.fn(async () => []),
+  saveRoom: vi.fn(),
+}))
+afterEach(() => {
+  vi.clearAllMocks()
+  vi.unstubAllGlobals()
+})
+test('CLI updates the live room and a stale edit is recovered without overwriting a remote task', async () => {
+  vi.stubGlobal('window', { clearTimeout: () => {}, setTimeout: () => 1 })
+  setActivePinia(createPinia())
+  const s = newLife()
+  const day = s.started
+  const task = { id: 'a', title: '拍照', created: day, done: null }
+  const fresh: Snapshot = { ...s, cliRevision: 1, tasks: [task] }
+  vi.mocked(native.readLife).mockResolvedValueOnce(s).mockResolvedValueOnce(fresh)
+  const life = useLife()
+  await life.init()
+  const changed = vi.mocked(native.onTasksChanged).mock.calls[0][0]
+  changed(1)
+  await vi.waitFor(() => expect(life.tasks[0]?.title).toBe('拍照'))
+  const active = life.tasks[0]
+  const snapshot: Snapshot = {
+    ...fresh,
+    cliRevision: 2,
+    tasks: [
+      { ...task, done: day },
+      { id: 'b', created: day, title: '学习', done: null },
+    ],
+    grants: [
+      {
+        seq: 1,
+        day,
+        at: day,
+        label: '拍照',
+        rule: 'task/1',
+        source: 'task/' + day + '/a',
+        event: 'e',
+        reverses: null,
+        xp: { life: 30, 创造: 20 },
+      },
+    ],
+  }
+  vi.mocked(native.readLife).mockResolvedValueOnce(snapshot)
+  vi.mocked(native.saveRoom).mockRejectedValueOnce('STALE_ROOM')
+  active.deleted = true
+  life.state.name = '未写入'
+  await life.save()
+  expect(life.notice).toContain('未保存')
+  expect(life.state.name).toBe('小满')
+  expect(active.done).toBe(day)
+  expect(active.deleted).toBeUndefined()
+  expect(life.tasks).toHaveLength(2)
+  expect(life.stats.xp).toBe(30)
+  expect(life.state.cliRevision).toBe(2)
+  changed(2)
+  expect(native.readLife).toHaveBeenCalledTimes(3)
+  life.$dispose()
+})

@@ -1,4 +1,4 @@
-# 小满日常 · 桌面版 v0.3.3
+# 小满日常 · 桌面版 v0.3.4
 
 ![小满在工位喝水，底部有打卡和回小屋按钮](preview.png)
 
@@ -26,6 +26,10 @@
 2. 选择内置模板，或用「导入 JSON」打开外部 Agent 生成的[任务文件](../../docs/task-templates.md)。确认前可以修改。勾选「存为模板」后，下次可以复用。
 3. 完成后点左上角头像。六项属性分别升级，点属性筛选关联技能，再点一次取消筛选。技能在首次获得经验时发现，也能提前登记初始等级。点时钟查看按日期分组的经验和更正记录。
 4. 每天前八杯水各加 5 点人生和健康经验，第八杯再加 10 点人生经验。首次达标会收到水滴摆件。只开着桌宠也能获得，回到小屋可以拆礼物或跳过。点桌上的水滴或星标，能查看纪念日期和重看送礼。撤销打卡会更正经验，已获得的摆件保留。
+
+## 外部 Agent
+
+v0.3.4 的小屋会自动接收[本机 CLI](../../docs/cli.md) 的任务更新。CLI 与桌面端分开安装，共用下方存档。旧版桌面端运行期间请勿混用写入命令。桌面与 CLI 同时修改任务时，如果小屋检测到旧版本，会保留 CLI 已提交的数据并提示重试。
 
 ## 存档
 
@@ -58,9 +62,9 @@ Tauri 启动 Vite 开发服务器，使用 `127.0.0.1:1420`。入口为 `pet.htm
 ```sh
 pnpm check
 pnpm web
-cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml --check
-cargo clippy --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
-cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+cargo fmt --all --manifest-path apps/desktop/src-tauri/Cargo.toml --check
+cargo clippy --workspace --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
+cargo test --workspace --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
 ```
 
 Windows x64 当前用户安装包会生成到 `apps/desktop/src-tauri/target/release/bundle/nsis/`。
@@ -76,7 +80,7 @@ rustup target add aarch64-apple-darwin x86_64-apple-darwin
 pnpm build --target universal-apple-darwin --bundles dmg
 ```
 
-[Desktop builds](../../.github/workflows/desktop.yml) 支持手动运行、相关目录的 PR 和 `desktop-v*` 标签。两个平台的构建分别保存为 Actions 产物。当前没有配置正式分发签名或 macOS 公证，透明桌宠在 macOS 使用私有 API。
+[Desktop builds](../../.github/workflows/desktop.yml) 支持手动运行、相关目录的 PR 和 `desktop-v*` 标签。两个平台各自保存桌面安装包和独立的 CLI 与技能压缩包。当前没有配置正式分发签名或 macOS 公证，透明桌宠在 macOS 使用私有 API。
 
 ## 更新桌宠动作
 

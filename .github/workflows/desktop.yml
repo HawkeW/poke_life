@@ -7,6 +7,9 @@ on:
   pull_request:
     paths:
       - 'apps/desktop/**'
+      - 'skills/poke-life/**'
+      - 'scripts/install-agent.mjs'
+      - 'docs/examples/**'
       - 'packages/**'
       - 'package.json'
       - 'pnpm-*'
@@ -52,9 +55,32 @@ jobs:
       - run: pnpm exec prettier --check apps/desktop/src apps/desktop/tools packages
       - run: pnpm web
       - run: rustup component add clippy rustfmt
-      - run: cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml --check
-      - run: cargo clippy --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
-      - run: cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+      - run: cargo fmt --all --manifest-path apps/desktop/src-tauri/Cargo.toml --check
+      - run: cargo clippy --workspace --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
+      - run: cargo test --workspace --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+      - name: Build Windows CLI
+        if: runner.os == 'Windows'
+        run: |
+          cargo build -p life-store --manifest-path apps/desktop/src-tauri/Cargo.toml --locked --release --bin poke-life-cli
+          New-Item -ItemType Directory -Path agent
+          Copy-Item apps/desktop/src-tauri/target/release/poke-life-cli.exe agent/poke-life.exe
+      - name: Build universal macOS CLI
+        if: runner.os == 'macOS'
+        working-directory: apps/desktop/src-tauri
+        run: |
+          cargo build -p life-store --locked --release --bin poke-life-cli --target x86_64-apple-darwin --target aarch64-apple-darwin
+          mkdir ../../../agent
+          lipo -create target/{x86_64,aarch64}-apple-darwin/release/poke-life-cli -output ../../../agent/poke-life
+      - name: Package CLI and skill
+        shell: bash
+        run: |
+          cp -R skills agent/
+          tar -czf poke-life-agent.tar.gz -C agent .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: poke-life-agent-${{ matrix.target }}
+          path: poke-life-agent.tar.gz
+          if-no-files-found: error
       - name: Package desktop app
         working-directory: apps/desktop
         run: pnpm build --target ${{ matrix.target }} --bundles ${{ matrix.bundle }}

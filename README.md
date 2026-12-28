@@ -14,11 +14,19 @@ Poke Life 是一款常驻桌面的生活 RPG。上班时，小满坐在屏幕一
 
 ## 现在可以玩什么
 
-[桌面版 v0.3.3](apps/desktop/README.md) 提供系统托盘和透明桌宠。鼠标移到小满身上即可喝水打卡，双击打开 3D 小屋。Windows 和 Mac 各自在本机保存进度。
+[桌面版 v0.3.4](apps/desktop/README.md) 提供系统托盘和透明桌宠。鼠标移到小满身上即可喝水打卡，双击打开 3D 小屋。Windows 和 Mac 各自在本机保存进度。
 
 试试在「记任务」里选择「拍一张日落」。完成后，点左上角头像，你会看到摄影技能和创造经验。点时钟可以回看每笔经验。也可以让外部 Agent 按[模板说明](docs/task-templates.md)生成任务，在导入预览中调整奖励。
 
 [成长规则](docs/progression.md)记录了升级、打卡和存档迁移的计算方式。长期主线、完整编辑器、内容包管理和跨设备同步留待后续。
+
+## 让 Agent 帮你记任务
+
+安装好 Rust、Node.js 和 pnpm 后，在仓库根目录运行 `pnpm install:agent`。它会安装独立的 Rust 命令行工具和 Codex 的 [`$poke-life` 技能](skills/poke-life/SKILL.md)。在新的 Codex 会话里试试这句话。
+
+> $poke-life 帮我每天安排 30 分钟 Rust 学习。先看有没有重复任务，再按已有技能给经验。
+
+随后说「我刚学了 15 分钟 Rust，帮我记上」。即使没有打开小屋也能记录。命令、安装位置和重试方式见 [CLI 使用说明](docs/cli.md)。
 
 ## 开发
 
@@ -27,6 +35,7 @@ Poke Life 是一款常驻桌面的生活 RPG。上班时，小满坐在屏幕一
 | 目录 | 职责 |
 | --- | --- |
 | [apps/desktop](apps/desktop/) | Vue 3 界面、Pinia 状态、Tauri 2 原生应用与 SQLite |
+| [life-store](apps/desktop/src-tauri/crates/life-store/) | 桌面与 CLI 共用的存档、经验结算及独立 CLI 入口 |
 | [packages/game-core](packages/game-core/) | 日期、任务、经验和等级计算 |
 | [packages/game-renderer](packages/game-renderer/) | Three.js 场景、角色动画、镜头和交互 |
 | [packages/contracts](packages/contracts/) | 存档、任务和世界事件的 TypeScript 类型与 Zod 校验 |

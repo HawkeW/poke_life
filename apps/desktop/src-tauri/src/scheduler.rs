@@ -108,6 +108,21 @@ pub fn start(app: &AppHandle) -> crate::store::Result<()> {
         schedule.set(kind, enabled, Local::now().timestamp());
     }
     app.manage(Timer::new(schedule));
+    let mut previous = app.state::<Store>().cli_revision()?;
+    let observer = app.clone();
+    std::thread::spawn(move || loop {
+        std::thread::sleep(Duration::from_secs(1));
+        let Ok(marker) = observer.state::<Store>().cli_revision() else {
+            continue;
+        };
+        if marker.0 != previous.0 {
+            let _ = observer.emit_to("room", "tasks-changed", marker.0);
+            if marker.1 > previous.1 {
+                let _ = observer.emit_to("pet", "task-completed", ());
+            }
+            previous = marker;
+        }
+    });
     let handle = app.clone();
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_secs(60));

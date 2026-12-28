@@ -1,6 +1,10 @@
+[workspace]
+members = ["crates/life-store"]
+resolver = "2"
+
 [package]
 name = "poke-life"
-version = "0.3.3"
+version = "0.3.4"
 edition = "2021"
 default-run = "poke-life"
 
@@ -16,7 +20,7 @@ tauri-plugin-single-instance = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 chrono = "0.4"
-rusqlite = { version = "0.37", features = ["bundled"] }
+life-store = { path = "crates/life-store" }
 uuid = { version = "1", features = ["v4"] }
 
 [profile.dev]
