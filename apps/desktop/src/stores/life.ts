@@ -67,7 +67,7 @@ export const useLife = defineStore('life', () => {
           !state.value.souvenir &&
           entries.some((g) => g.source === 'water/' + g.day + '/' + goal && !g.reverses)
         ) {
-          state.value.souvenir = (await native.readLife()).souvenir
+          state.value.souvenir = (snapshot ?? (await readCurrentLife())).souvenir
         }
         const previous = stats.value.level
         const before = knownSkills(library.value.skills, stats.value.totals)

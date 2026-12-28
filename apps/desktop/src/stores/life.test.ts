@@ -107,3 +107,57 @@ test('a delayed remote snapshot cannot replace a newer local drink', async () =>
   expect(life.state.days[day]?.cups).toBe(3)
   life.$dispose()
 })
+
+test('the first remote eight-cup gift cannot overwrite a ninth cup during a second snapshot read', async () => {
+  vi.stubGlobal('window', { clearTimeout: () => {}, setTimeout: () => 1 })
+  setActivePinia(createPinia())
+  const initial = newLife()
+  const day = initial.started
+  initial.days[day] = { cups: 7 }
+  const earned: Snapshot = {
+    ...initial,
+    days: { [day]: { cups: 8 } },
+    souvenir: {
+      grant: 'eight',
+      rule: 'first-eight/1',
+      status: 'pending',
+      memory: { id: crypto.randomUUID(), day },
+      item: { id: crypto.randomUUID(), kind: 'water-drop', position: 'office/desk' },
+    },
+    grants: [
+      {
+        seq: 1,
+        day,
+        at: day,
+        label: '八杯达标',
+        rule: 'water/1',
+        source: 'water/' + day + '/8',
+        event: 'eight',
+        reverses: null,
+        xp: { life: 15, 健康: 5 },
+      },
+    ],
+  }
+  let finish: (snapshot: Snapshot) => void = () => {}
+  const secondRead = new Promise<Snapshot>((resolve) => {
+    finish = resolve
+  })
+  vi.mocked(native.readLife)
+    .mockResolvedValueOnce(initial)
+    .mockResolvedValueOnce(earned)
+    .mockReturnValueOnce(secondRead)
+  const life = useLife()
+  await life.init()
+  vi.mocked(native.onWaterSynced).mock.calls[0][0]()
+  await vi.waitFor(() =>
+    expect(vi.mocked(native.readLife).mock.calls.length === 3 || life.state.days[day]?.cups === 8).toBe(
+      true,
+    ),
+  )
+  vi.mocked(native.onWater).mock.calls[0][0]({ day, cups: 9, delta: 1 })
+  finish(earned)
+  await vi.waitFor(() => expect(native.readGrants).toHaveBeenCalled())
+  expect(life.state.days[day]?.cups).toBe(9)
+  expect(life.state.souvenir?.grant).toBe('eight')
+  life.$dispose()
+})
