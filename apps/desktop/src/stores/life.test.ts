@@ -6,6 +6,7 @@ import { useLife } from './life'
 import * as native from '../services/native'
 
 vi.mock('../services/native', () => ({
+  onWaterSynced: vi.fn(async () => () => {}),
   onWater: vi.fn(async () => () => {}),
   onTasksChanged: vi.fn(async () => () => {}),
   readLife: vi.fn(),
@@ -66,4 +67,19 @@ test('CLI updates the live room and a stale edit is recovered without overwritin
   changed(2)
   expect(native.readLife).toHaveBeenCalledTimes(3)
   life.$dispose()
+})
+test('remote water refreshes the room without replaying old celebrations or replacing local tasks', async () => {
+  vi.stubGlobal('window', { clearTimeout: () => {}, setTimeout: () => 1 })
+  setActivePinia(createPinia())
+  const s = newLife()
+  const task = { id: 'local', created: s.started, title: '读书', done: null }
+  vi.mocked(native.readLife)
+    .mockResolvedValueOnce({ ...s, tasks: [task] })
+    .mockResolvedValueOnce({ ...s, days: { [s.started]: { cups: 2 } } })
+  const life = useLife()
+  await life.init()
+  vi.mocked(native.onWaterSynced).mock.calls[0][0]()
+  await vi.waitFor(() => expect(life.state.days[s.started]?.cups).toBe(2))
+  expect(life.state.tasks[0].title).toBe('读书')
+  expect(life.notice).toBe('')
 })

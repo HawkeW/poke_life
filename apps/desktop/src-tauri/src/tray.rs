@@ -72,6 +72,7 @@ pub fn install(app: &App) -> Result<(), Box<dyn std::error::Error>> {
                         Uuid::new_v4().to_string(),
                         Local::now().date_naive().to_string(),
                         1,
+                        None,
                     );
                 }
                 "remind" | "breaks" => {

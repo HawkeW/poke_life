@@ -11,6 +11,7 @@ pub(crate) fn err(e: rusqlite::Error) -> String {
     e.to_string()
 }
 
+mod sync;
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
         let mut connection = Connection::open(path).map_err(err)?;
@@ -20,7 +21,7 @@ impl Store {
         let version: i64 = db
             .query_row("PRAGMA user_version", [], |r| r.get(0))
             .map_err(err)?;
-        if version > 2 {
+        if version > 3 {
             return Err("存档来自更新的版本，请先升级小满日常".into());
         }
         db.execute_batch("
@@ -41,6 +42,7 @@ impl Store {
         if version < 2 {
             crate::ledger::migrate(&db, &Self::read(&db)?)?;
         }
+        sync::prepare(&db)?;
         db.commit().map_err(err)?;
         Ok(Self(Mutex::new(connection)))
     }
@@ -151,6 +153,16 @@ impl Store {
     }
 
     pub fn water(&self, id: &str, day: &str, delta: i32) -> Result<i64> {
+        self.water_target(id, day, delta, None)
+    }
+
+    pub fn water_target(
+        &self,
+        id: &str,
+        day: &str,
+        delta: i32,
+        target: Option<Uuid>,
+    ) -> Result<i64> {
         if !matches!(delta, -1 | 1)
             || id.is_empty()
             || chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").is_err()
@@ -163,6 +175,7 @@ impl Store {
                 return Ok(());
             }
             if Self::append(db, id, day, "water", &json!(delta))? {
+                if !sync::queue_water(db,id,day,delta,target)? {return Ok(());}
                 let after = cups + i64::from(delta);
                 data["days"][day]["cups"] = json!(after);
                 crate::ledger::water(db, id, day, cups, after)?;
@@ -188,6 +201,7 @@ impl Store {
                 return Err("找不到纪念品".into());
             }
             if gift["status"] == "pending" {
+                sync::queue_presentation(db, gift, skip)?;
                 gift["status"] = json!(if skip { "skipped" } else { "seen" });
                 Self::append(
                     db,

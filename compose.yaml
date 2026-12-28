@@ -1,0 +1,12 @@
+services:
+  sync:
+    build:
+      context: .
+      dockerfile: Dockerfile.sync
+    ports:
+      - "127.0.0.1:3840:3840"
+    volumes:
+      - life-data:/data
+    restart: unless-stopped
+volumes:
+  life-data:

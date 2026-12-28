@@ -8,6 +8,8 @@ name = "poke-life-cli"
 path = "src/main.rs"
 
 [dependencies]
+life-core = { path = "../life-core" }
+life-sync = { path = "../life-sync" }
 chrono = "0.4"
 dirs = "7"
 icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }

@@ -1,0 +1,54 @@
+# 喝水同步 · v0.4.0
+
+本版同步绑定后的喝水打卡、撤销、对应经验、水滴纪念品和领取仪式进度。桌面应用关闭小屋后仍可通过托盘与桌宠同步，Android 在前台保持连接。任务、CLI、音量和提醒设置留在本机。后续版本见[路线图](v0.4-roadmap.md)。
+
+## 启动同步服务
+
+在仓库根目录任选一种方式。自行部署的管理员通过命令行创建账号，服务不提供公开注册。将示例名 `player` 换成自己的用户名，按提示输入密码，长度 12 至 256 个 UTF-8 字节。非交互环境可为 `add-user` 提供指向密码文件的 `LIFE_PASSWORD_FILE`。
+
+### 使用 Rust
+
+```sh
+cargo run --locked --manifest-path apps/desktop/src-tauri/Cargo.toml -p life-server -- add-user player
+cargo run --locked --manifest-path apps/desktop/src-tauri/Cargo.toml -p life-server
+```
+
+默认监听 `127.0.0.1:3840`，数据库位于当前目录 `life-server.sqlite3`。可用 `LIFE_LISTEN` 和 `LIFE_DB` 指定地址和文件路径。两条命令要用同一份服务端数据库。
+
+### 使用 Docker Compose
+
+```sh
+docker compose build sync
+docker compose run --rm sync add-user player
+docker compose up -d sync
+curl http://127.0.0.1:3840/health
+```
+
+Compose 将服务端数据库保存在 `life-data` 卷，主机只开放回环地址。健康检查应返回 `ok`。重启容器后用原账号再次登录，确认能读到此前的记录。备份时保留数据卷。
+
+## 连接设备
+
+1. 打开小屋的设置，展开「喝水同步」，输入服务地址和账号密码。仅在本机调试时使用 `http://127.0.0.1:3840`。
+2. 另一台设备可以登录同一账号，也可在已登录设备点「配对新设备」，在新设备选择「用配对码」。配对码两分钟内可用一次，再次生成会替换上一枚。
+3. 联网时点「退出本机授权」撤销本机令牌，其他设备继续使用。退出后本机仍属于原账号，新增记录先留在本机，重新登录原账号后继续同步。换账号或换服务前请保留独立的存档副本，本版没有切换世界功能。
+4. 状态显示上次成功同步时间和待确认条数。WebSocket 不可用时仍会定时拉取。网络恢复后可点「立即同步」重试。
+
+跨机器使用时，服务地址应为可信的 HTTPS 地址，反向代理需要支持 `/v1/updates` 的 WebSocket 升级，并转发 Authorization 头。后端仅提供 HTTP。请将它置于受控网络或具备 TLS 和登录限流的代理后。Android USB 调试可用 `adb reverse tcp:3840 tcp:3840` 连接同一台开发机，两端都填写相同的本机地址。调试完成后用 `adb reverse --remove tcp:3840` 取消映射。
+
+服务端使用 Argon2id 验证密码，保存设备令牌摘要。客户端把独立设备令牌保存在应用数据目录的 SQLite 内，未接入系统凭据库。不要分享数据库、密码文件或配对码。公开部署前需审查访问控制、限流和备份保护。参考 [OWASP 密码存储指南](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)和[会话管理指南](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html)。
+
+## 存档兼容与边界
+
+首次绑定前，退出应用和 CLI，备份各自的 `life.sqlite3`，并升级桌面、Android 和本机 CLI。打开数据库时按需新增 `water_ops` 表，首次绑定时在同一事务内保存服务地址、账号标识和设备授权，并将 SQLite 的 user_version 从 2 升至 3。旧程序会拒绝打开版本 3。降级需恢复绑定前的备份，备份后的本机新进度需要另行保留。
+
+不自动上传或覆盖绑定前的历史。已有杯数、经验和已获得的纪念品留在原设备。若两端已有不同记录，累计经验及首次达标日期可能不同。建议用两个测试存档从同一个新自然日验证。多份历史存档如何合并仍待讨论。
+
+本地保存和待上传操作同事务提交。服务端按账号分配连续序号，重复上传同一事件不会再次结算。只有收到相应序号和相同内容，本机才确认该操作。拉取按页执行，客户端核对服务端给出的杯数、经验和纪念品后再提交整页。重连时仅更新存档，不补播旧的喝水动作。
+
+## 回归验证
+
+```sh
+cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml -p life-server --test water
+```
+
+测试使用临时目录、两个独立本机存档和回环端口。设备验收按[版本清单](v0.4-roadmap.md#v040)执行。

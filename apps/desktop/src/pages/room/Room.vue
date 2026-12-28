@@ -6,6 +6,7 @@ import { runWorld, type Interaction } from '@poke-life/game-renderer'
 import { portrait, weather, cup, book, rest } from './art'
 import { useLife } from '../../stores/life'
 import { useAudio } from './useAudio'
+import { android, syncNow } from '../../services/native'
 import LifeDialog from './LifeDialog.vue'
 import QuestList from './QuestList.vue'
 
@@ -55,6 +56,10 @@ watch(
   () => life.now,
   (time) => world?.setTime(time),
 )
+function visibility() {
+  life.tick()
+  if (android) void syncNow(!document.hidden)
+}
 onMounted(async () => {
   try {
     await life.init()
@@ -65,7 +70,7 @@ onMounted(async () => {
   await nextTick()
   clock = window.setInterval(life.tick, 10000)
   window.addEventListener('focus', life.tick)
-  document.addEventListener('visibilitychange', life.tick)
+  document.addEventListener('visibilitychange', visibility)
   try {
     world = runWorld(canvas.value!, act)
     world.grow(life.stats.cups, goal)
@@ -78,7 +83,7 @@ onMounted(async () => {
 onUnmounted(() => {
   window.clearInterval(clock)
   window.removeEventListener('focus', life.tick)
-  document.removeEventListener('visibilitychange', life.tick)
+  document.removeEventListener('visibilitychange', visibility)
   world?.dispose()
   document.body.classList.remove('clean', 'outdoors', 'travelling')
 })

@@ -86,13 +86,13 @@ pub fn water(db: &Connection, id: &str, day: &str, before: i64, after: i64) -> R
     if after < before {
         return reverse(db, id, &slot);
     }
-    if cup > 8 {
+    let Some((life, health)) = life_core::reward(cup) else {
         return Ok(());
-    }
-    let (life, label) = if cup == 8 {
-        (15, "喝水 · 八杯达标")
+    };
+    let label = if cup == life_core::GOAL {
+        "喝水 · 八杯达标"
     } else {
-        (5, "喝水")
+        "喝水"
     };
     grant(
         db,
@@ -100,7 +100,7 @@ pub fn water(db: &Connection, id: &str, day: &str, before: i64, after: i64) -> R
         &slot,
         label,
         "water/1",
-        &json!({"life":life,"健康":5}),
+        &json!({"life":life,"健康":health}),
     )
 }
 

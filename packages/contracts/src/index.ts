@@ -93,3 +93,15 @@ export type RoomUpdate = Pick<Snapshot, 'tasks' | 'library' | 'name' | 'sound'> 
 }
 export const reminderSchema = z.enum(['water', 'rest'])
 export type Reminder = z.infer<typeof reminderSchema>
+
+export const syncStatusSchema = z.object({
+  server: z.string(),
+  username: z.string(),
+  connected: z.boolean(),
+  pending: revisionSchema,
+  lastSync: z.iso.datetime({ offset: true }).nullable(),
+  error: z.string().nullable(),
+  live: z.boolean(),
+})
+export type SyncStatus = z.infer<typeof syncStatusSchema>
+export const pairingCodeSchema = z.string().regex(/^[a-f0-9]{16}$/)

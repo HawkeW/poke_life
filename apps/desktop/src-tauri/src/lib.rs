@@ -1,6 +1,7 @@
 mod commands;
 #[cfg(desktop)]
 mod scheduler;
+mod sync;
 use life_store::store;
 #[cfg(desktop)]
 mod tray;
@@ -19,6 +20,11 @@ pub fn run() {
     let builder = builder
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
+            sync::sync_status,
+            sync::sync_now,
+            sync::sync_login,
+            sync::sync_logout,
+            sync::sync_code,
             commands::snapshot,
             commands::grants,
             commands::present,
@@ -31,6 +37,11 @@ pub fn run() {
             windows::restore(app)
         }))
         .invoke_handler(tauri::generate_handler![
+            sync::sync_status,
+            sync::sync_now,
+            sync::sync_login,
+            sync::sync_logout,
+            sync::sync_code,
             commands::snapshot,
             commands::grants,
             commands::present,
@@ -67,6 +78,8 @@ pub fn run() {
                 windows::track_position(app.handle())?;
                 windows::show_pet(app.handle(), false)?;
             }
+            app.manage(sync::Worker::default());
+            tauri::async_runtime::spawn(sync::run(app.handle().clone()));
             Ok(())
         })
         .run(tauri::generate_context!())

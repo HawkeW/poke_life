@@ -71,8 +71,17 @@ pub(crate) fn save_room(
 }
 
 #[tauri::command]
-pub(crate) fn water(app: AppHandle, id: String, day: String, delta: i32) -> store::Result<i64> {
-    let cups = app.state::<Store>().water(&id, &day, delta)?;
+pub(crate) fn water(
+    app: AppHandle,
+    id: String,
+    day: String,
+    delta: i32,
+    target: Option<uuid::Uuid>,
+) -> store::Result<i64> {
+    let cups = app
+        .state::<Store>()
+        .water_target(&id, &day, delta, target)?;
+    crate::sync::wake(&app);
     #[cfg(desktop)]
     if delta > 0 && day == chrono::Local::now().date_naive().to_string() {
         crate::scheduler::recorded(&app, crate::scheduler::Reminder::Water);
@@ -84,6 +93,13 @@ pub(crate) fn water(app: AppHandle, id: String, day: String, delta: i32) -> stor
     Ok(cups)
 }
 #[tauri::command]
-pub(crate) fn present(store: State<Store>, grant: String, skip: bool) -> store::Result<()> {
-    store.present(&grant, skip)
+pub(crate) fn present(
+    app: AppHandle,
+    store: State<Store>,
+    grant: String,
+    skip: bool,
+) -> store::Result<()> {
+    store.present(&grant, skip)?;
+    crate::sync::wake(&app);
+    Ok(())
 }

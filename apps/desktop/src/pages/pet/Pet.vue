@@ -12,6 +12,7 @@ import {
   readCups,
   drink,
   onWater,
+  onWaterSynced,
   onReminder,
   dragPet,
   openRoom,
@@ -86,6 +87,7 @@ async function refresh() {
   }
 }
 const listeners = [
+  onWaterSynced(refresh),
   onTaskCompleted(celebrate),
   onWater((event) => {
     if (event.day !== dateKey()) return

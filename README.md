@@ -22,6 +22,10 @@ Poke Life 是一款陪你度过日常的生活 RPG。上班时，小满坐在屏
 
 [成长规则](docs/progression.md)记录了升级、打卡和存档迁移的计算方式。[v0.4.0 至 v0.4.3 路线图](docs/v0.4-roadmap.md)列出了跨设备存档的开发顺序和验收场景。v0.4.0 先同步喝水和关联奖励，v0.4.1 再接入任务与 CLI。长期主线、完整编辑器和内容包管理留待后续。
 
+## 试用喝水同步
+
+按照[服务部署与连接指南](docs/sync.md)启动自建服务，在小屋设置中连接账号。试用前请备份存档。绑定前的历史进度不会自动合并。
+
 ## 让 Agent 帮你记任务
 
 安装好 Rust、Node.js 和 pnpm 后，在仓库根目录运行 `pnpm install:agent`。它会安装独立的 Rust 命令行工具和 Codex 的 [`$poke-life` 技能](skills/poke-life/SKILL.md)。在新的 Codex 会话里试试这句话。

@@ -2,6 +2,8 @@ import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import {
   grantSchema,
+  syncStatusSchema,
+  pairingCodeSchema,
   revisionSchema,
   snapshotSchema,
   reminderSchema,
@@ -16,8 +18,8 @@ export const readGrants = async (after: number) =>
   grantSchema.array().parse(await invoke('grants', { after }))
 export const readLife = async () => snapshotSchema.parse(await invoke('snapshot'))
 export const readCups = (day: string) => invoke<number>('daily_cups', { day })
-export const drink = (day: string, delta: 1 | -1 = 1) =>
-  invoke<number>('water', { day, delta, id: crypto.randomUUID() })
+export const drink = (day: string, delta: 1 | -1 = 1, id = crypto.randomUUID(), target?: string) =>
+  invoke<number>('water', { day, delta, id, target })
 export const openRoom = () => invoke<void>('open_room')
 export const dragPet = () => invoke<void>('drag_pet')
 export const onTasksChanged = (fn: (revision: number) => void) =>
@@ -70,3 +72,10 @@ export async function scheduleReminder(minutes: 0 | 45 | 60) {
     options: { id: reminderId, title: '小满日常', body, schedule },
   })
 }
+export const onWaterSynced = (fn: () => void) => listen('water-synced', fn)
+export const syncStatus = async () => syncStatusSchema.parse(await invoke('sync_status'))
+export const syncLogin = (server: string, username: string, password: string, code: string) =>
+  invoke<void>('sync_login', { server, username, password, code })
+export const syncLogout = () => invoke<void>('sync_logout')
+export const syncCode = async () => pairingCodeSchema.parse(await invoke('sync_code'))
+export const syncNow = (active = true) => invoke<void>('sync_now', { active })

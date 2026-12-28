@@ -81,6 +81,14 @@ pub fn enable(app: &AppHandle, kind: Reminder, enabled: bool) -> crate::store::R
     Ok(())
 }
 
+pub fn remote_drink(app: &AppHandle, at: i64) {
+    if let Ok(mut schedule) = app.state::<Timer>().lock() {
+        let now = Local::now().timestamp();
+        if let Some(next) = schedule.water.as_mut() {
+            *next = (*next).max(at.min(now) + Reminder::Water.interval());
+        }
+    }
+}
 pub fn recorded(app: &AppHandle, kind: Reminder) {
     if let Ok(mut schedule) = app.state::<Timer>().lock() {
         schedule.postpone(kind, Local::now().timestamp(), kind.interval());

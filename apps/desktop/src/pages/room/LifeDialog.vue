@@ -2,6 +2,7 @@
 import { ref, computed, nextTick } from 'vue'
 import TaskForm from './TaskForm.vue'
 import { android } from '../../services/native'
+import SyncSettings from './SyncSettings.vue'
 import MobileReminder from './MobileReminder.vue'
 import Growth from './Growth.vue'
 import { describeXP } from '@poke-life/game-core'
@@ -116,13 +117,14 @@ function outside(e: MouseEvent) {
             @change="life.save"
           /><output id="volume" for="music">{{ life.state.musicVolume }}%</output></label
         >
+        <SyncSettings />
         <MobileReminder v-if="android" />
         <p>
           {{
             android ? '单指旋转，双指缩放。' : '拖动转动视角，滚轮缩放。'
           }}点绿色的门出门，在小星球上点草地或小路散步，点红顶小屋回办公室。
         </p>
-        <p>进度保存在当前设备上。点击时钟查看每日记录。</p>
+        <p>任务进度保存在当前设备上。点击时钟查看每日记录。</p>
       </template>
       <template v-else-if="page === 'growth'">
         <Growth />

@@ -45,12 +45,12 @@ export const useLife = defineStore('life', () => {
     }
   }
   let updates = Promise.resolve()
-  function syncGrants(reloadTasks = false) {
+  function syncGrants(reloadTasks = false, remote = false) {
     updates = updates
       .then(async () => {
         const list = (state.value.grants ??= [])
         const cursor = list.at(-1)?.seq ?? 0
-        const snapshot = reloadTasks ? await native.readLife() : undefined
+        const snapshot = reloadTasks || remote ? await native.readLife() : undefined
         const entries = snapshot
           ? (snapshot.grants ?? []).filter((g) => g.seq > cursor)
           : await native.readGrants(cursor)
@@ -74,7 +74,16 @@ export const useLife = defineStore('life', () => {
           state.value.sound = snapshot.sound
           state.value.musicVolume = snapshot.musicVolume
         }
+        if (remote && snapshot) {
+          state.value.days = snapshot.days
+          state.value.souvenir = snapshot.souvenir
+        }
         list.push(...entries)
+        if (remote) {
+          if (stats.value.level < previous || entries.some((g) => g.reverses))
+            notify('喝水进度已更正，可在日常记录查看')
+          return
+        }
         const messages: string[] = []
         if (stats.value.level > previous) messages.push('人生升级 Lv.' + stats.value.level)
         for (const item of knownSkills(library.value.skills, stats.value.totals)) {
@@ -94,12 +103,16 @@ export const useLife = defineStore('life', () => {
     state.value.days[key] = { cups }
     if (ready.value) void syncGrants()
   })
+  const remoteSubscription = native.onWaterSynced(() => {
+    externalRevision++
+    if (ready.value) void syncGrants(false, true)
+  })
   const taskSubscription = native.onTasksChanged((revision) => {
     externalRevision++
     if (ready.value && revision > (state.value.cliRevision ?? 0)) void syncGrants(true)
   })
   async function init() {
-    await Promise.all([subscription, taskSubscription])
+    await Promise.all([subscription, taskSubscription, remoteSubscription])
     let revision
     do {
       revision = externalRevision
@@ -112,6 +125,7 @@ export const useLife = defineStore('life', () => {
   onScopeDispose(() => {
     window.clearTimeout(timer)
     void taskSubscription.then((stop) => stop())
+    void remoteSubscription.then((stop) => stop())
     void subscription.then((stop) => stop())
   })
   function save() {
@@ -130,23 +144,24 @@ export const useLife = defineStore('life', () => {
     tick()
     const key = day.value
     try {
-      const cups = await native.drink(key)
+      const id = crypto.randomUUID()
+      const cups = await native.drink(key, 1, id)
       notify(
         '第 ' +
           cups +
           ' 杯' +
           (cups > goal ? ' · 已记录' : ' · 健康 +' + waterXP + (cups === goal ? ' · 八杯达标！' : '')),
-        () => void undoDrink(key),
+        () => void undoDrink(key, id),
       )
       return cups
     } catch {
       notify('喝水记录未保存')
     }
   }
-  async function undoDrink(key: string) {
+  async function undoDrink(key: string, target?: string) {
     dismiss()
     try {
-      await native.drink(key, -1)
+      await native.drink(key, -1, undefined, target)
     } catch {
       notify('撤销失败，请重试')
     }
