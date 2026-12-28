@@ -1,0 +1,107 @@
+import { defineStore } from 'pinia'
+import { ref, computed, onScopeDispose } from 'vue'
+import { waterXP, dateKey, newLife, summary, addTask, toggleTask } from '@poke-life/game-core'
+import type { Task } from '@poke-life/contracts'
+import * as native from '../services/native'
+
+export const useLife = defineStore('life', () => {
+  const state = ref(newLife()),
+    ready = ref(false),
+    now = ref(new Date())
+  const day = computed(() => dateKey(now.value))
+  const stats = computed(() => summary(state.value, day.value))
+  const tasks = computed(() => [...stats.value.visible].sort((a, b) => Number(!!a.done) - Number(!!b.done)))
+  const notice = ref(''),
+    undo = ref<(() => void) | null>(null)
+  let timer: number
+  function notify(text: string, reverse: (() => void) | null = null) {
+    notice.value = text
+    undo.value = reverse
+    window.clearTimeout(timer)
+    timer = window.setTimeout(dismiss, reverse ? 4800 : 2500)
+  }
+  function dismiss() {
+    notice.value = ''
+    undo.value = null
+  }
+  function tick() {
+    const last = day.value
+    now.value = new Date()
+    if (last !== day.value) dismiss()
+  }
+  const subscription = native.onWater(({ day: key, cups }) => {
+    tick()
+    state.value.days[key] = { cups }
+  })
+  async function init() {
+    await subscription
+    state.value = await native.readLife()
+    ready.value = true
+  }
+  onScopeDispose(() => {
+    window.clearTimeout(timer)
+    void subscription.then((stop) => stop())
+  })
+  function save() {
+    if (!ready.value) return
+    native.saveRoom(state.value).catch(() => notify('本机存档写入失败'))
+  }
+  async function water() {
+    tick()
+    const key = day.value
+    try {
+      const cups = await native.drink(key)
+      notify('第 ' + cups + ' 杯 · 健康 +' + waterXP, () => void undoDrink(key))
+      return cups
+    } catch {
+      notify('喝水记录未保存')
+    }
+  }
+  async function undoDrink(key: string) {
+    dismiss()
+    try {
+      await native.drink(key, -1)
+    } catch {
+      notify('撤销失败，请重试')
+    }
+  }
+  function edit(title: string, task?: Task) {
+    tick()
+    if (task) task.title = title.trim()
+    else addTask(state.value, day.value, title)
+    save()
+  }
+  function toggle(task: Task) {
+    tick()
+    toggleTask(state.value, day.value, task.id)
+    save()
+  }
+  function remove(task: Task) {
+    task.deleted = true
+    save()
+    notify('已删除待办', () => {
+      task.deleted = false
+      save()
+    })
+  }
+  return {
+    state,
+    ready,
+    now,
+    day,
+    stats,
+    tasks,
+    init,
+    tick,
+    save,
+    water,
+    edit,
+    toggle,
+    remove,
+    notify,
+    notice,
+    undo,
+    undoDrink,
+    dismiss,
+  }
+})

@@ -1,0 +1,48 @@
+use crate::store::{self, Store};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use tauri::{AppHandle, Emitter, Manager, State};
+
+// Keep extension fields when a newer task is edited by this version.
+#[derive(Serialize, Deserialize)]
+pub(crate) struct Task {
+    id: String,
+    title: String,
+    created: String,
+    done: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    deleted: Option<bool>,
+    #[serde(flatten)]
+    extra: serde_json::Map<String, Value>,
+}
+
+#[tauri::command]
+pub(crate) fn snapshot(store: State<Store>) -> store::Result<Value> {
+    store.snapshot()
+}
+
+#[tauri::command]
+pub(crate) fn save_room(
+    store: State<Store>,
+    tasks: Vec<Task>,
+    name: String,
+    sound: bool,
+    volume: u8,
+) -> store::Result<()> {
+    let tasks = tasks
+        .into_iter()
+        .map(serde_json::to_value)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| e.to_string())?;
+    store.save_room(tasks, name, sound, volume)
+}
+
+#[tauri::command]
+pub(crate) fn water(app: AppHandle, id: String, day: String, delta: i32) -> store::Result<i64> {
+    let cups = app.state::<Store>().water(&id, &day, delta)?;
+    let _ = app.emit(
+        "water-changed",
+        json!({"day":day,"cups":cups,"delta":delta}),
+    );
+    Ok(cups)
+}

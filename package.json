@@ -1,0 +1,28 @@
+{
+  "name": "poke-life-workspace",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.2",
+  "scripts": {
+    "dev": "pnpm --filter @poke-life/desktop dev",
+    "build": "pnpm --filter @poke-life/desktop build",
+    "web": "pnpm --filter @poke-life/desktop web",
+    "typecheck": "vue-tsc --noEmit",
+    "lint": "eslint apps/desktop/src packages",
+    "test": "vitest run packages",
+    "check": "pnpm typecheck && pnpm lint && pnpm test",
+    "format": "prettier --write apps/desktop/src packages"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "@eslint/js": "^9",
+    "eslint": "^9",
+    "eslint-plugin-vue": "^10",
+    "vue-eslint-parser": "^10",
+    "typescript-eslint": "^8",
+    "prettier": "^3",
+    "typescript": "~5.9.3",
+    "vue-tsc": "^3.1.0",
+    "vitest": "^4.0.0"
+  }
+}

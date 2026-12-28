@@ -1,0 +1,10 @@
+{
+  "name": "@poke-life/game-core",
+  "type": "module",
+  "private": true,
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@poke-life/contracts": "workspace:*"
+  },
+  "devDependencies": {}
+}

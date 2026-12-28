@@ -1,0 +1,10 @@
+{
+  "name": "@poke-life/contracts",
+  "type": "module",
+  "private": true,
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "zod": "^4"
+  },
+  "devDependencies": {}
+}

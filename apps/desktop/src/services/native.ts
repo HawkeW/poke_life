@@ -1,0 +1,27 @@
+import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
+import {
+  snapshotSchema,
+  waterEventSchema,
+  type Snapshot,
+  type WaterEvent,
+  type RoomUpdate,
+} from '@poke-life/contracts'
+
+export const readLife = async () => snapshotSchema.parse(await invoke('snapshot'))
+export const drink = (day: string, delta: 1 | -1 = 1) =>
+  invoke<number>('water', { day, delta, id: crypto.randomUUID() })
+export const openRoom = () => invoke<void>('open_room')
+export const dragPet = () => invoke<void>('drag_pet')
+export const onReminder = (fn: () => void) => listen('drink-reminder', fn)
+export const onWater = (fn: (event: WaterEvent) => void) =>
+  listen<unknown>('water-changed', ({ payload }) => fn(waterEventSchema.parse(payload)))
+
+// Snapshot each edit before queuing it. Never overwrite water from another window.
+let pending = Promise.resolve()
+export function saveRoom({ tasks, name, sound, musicVolume }: Snapshot) {
+  const update: RoomUpdate = { tasks: JSON.parse(JSON.stringify(tasks)), name, sound, volume: musicVolume }
+  const result = pending.then(() => invoke<void>('save_room', update))
+  pending = result.catch(() => {})
+  return result
+}

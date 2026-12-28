@@ -1,0 +1,11 @@
+{
+  "identifier": "companion",
+  "windows": [
+    "pet",
+    "room"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
+  ]
+}

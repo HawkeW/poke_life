@@ -1,0 +1,64 @@
+# 小满日常 · 桌面版 v0.2.1
+
+![小满在工位喝水，底部有打卡和回小屋按钮](preview.png)
+
+启动后小满会带着书桌出现在桌面右下角。常驻时播放从 3D 工位导出的透明动画帧。打开小屋才运行完整的 3D 场景和背景音乐，关闭小屋后仍可打卡。
+
+| 想做什么 | 操作 |
+| --- | --- |
+| 记一杯水 | 鼠标移到小满身上，点水滴。也可以在托盘或菜单栏点「喝一杯水」 |
+| 看待办、改错或出门 | 双击小满或点小屋。小屋内点时钟可撤销今天的一杯，其他操作见[小屋指南](../../demo/README.md) |
+| 和小满互动 | 单击打招呼，右键让小满小憩 15 秒，按住拖动书桌 |
+| 设置喝水提醒 | 在托盘勾选「每小时提醒喝水」。应用从启动起每小时检查，今天不足 8 杯才会弹出桌宠气泡，隐藏桌宠时看不到气泡 |
+| 给其他窗口让路 | 在托盘隐藏桌宠或打开整窗「鼠标穿透」。选「显示桌宠并恢复交互」即可恢复 |
+| 换屏后找不到小满 | 在托盘点「找回桌宠位置」，或重新启动应用唤回已有实例 |
+| 完全退出 | 在托盘点「退出小满日常」 |
+
+## 存档
+
+每台电脑有一份独立的 SQLite 存档。托盘、桌宠和小屋共用杯数，任务和经验也会保留。v0.2.1 不需要账号，不同步两台设备，也不会自动导入浏览器原型的记录。备份前请先从托盘完全退出。
+
+- Windows 存在 `%APPDATA%\com.hawkew.pokelife\life.sqlite3`。
+- macOS 存在 `~/Library/Application Support/com.hawkew.pokelife/life.sqlite3`。
+
+数据库将生活事件和当前状态放在同一事务内写入。音量、提醒开关和窗口位置存在单独的设备设置表。下次启动会恢复可交互的桌宠。设计见[桌面陪伴](../../docs/adr/0006-desktop-companion.md)和[本机存档](../../docs/adr/0007-local-first-saves.md)。
+
+## 从源码运行
+
+准备 Node.js 22.12+、pnpm 10.28.2 和稳定版 Rust。Windows 需要 MSVC C++ 构建工具、Windows SDK 和 WebView2。macOS 需要 Xcode 命令行工具。详见 [Tauri 开发环境](https://v2.tauri.app/start/prerequisites/)。
+
+在仓库根目录运行以下命令。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Tauri 启动 Vite 开发服务器，使用 `127.0.0.1:1420`。入口为 `pet.html` 和 `index.html`。两个页面均依赖 Tauri 的原生接口。单独执行 `pnpm web` 会把生产前端构建到 `apps/desktop/dist/`。桌面版沿用 v0.2 的应用标识和存档格式。运行开发版前请退出已运行的正式版，以免触发单实例逻辑。
+
+## 测试与打包
+
+从仓库根目录执行以下命令。
+
+```sh
+pnpm check
+pnpm web
+cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml --check
+cargo clippy --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
+cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+```
+
+Windows x64 当前用户安装包会生成到 `apps/desktop/src-tauri/target/release/bundle/nsis/`。
+
+```sh
+pnpm build --bundles nsis
+```
+
+在 Mac 上生成 Apple Silicon 和 Intel 通用的 DMG。
+
+```sh
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+pnpm build --target universal-apple-darwin --bundles dmg
+```
+
+[Desktop builds](../../.github/workflows/desktop.yml) 支持手动运行、相关目录的 PR 和 `desktop-v*` 标签。两个平台的构建分别保存为 Actions 产物。当前没有配置正式分发签名或 macOS 公证，透明桌宠在 macOS 使用私有 API。

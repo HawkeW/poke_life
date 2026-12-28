@@ -6,7 +6,13 @@ on:
     tags: ['desktop-v*']
   pull_request:
     paths:
-      - 'desktop/**'
+      - 'apps/desktop/**'
+      - 'packages/**'
+      - 'package.json'
+      - 'pnpm-*'
+      - 'tsconfig.json'
+      - 'eslint.config.js'
+      - '.prettierrc.json'
       - 'demo/**'
       - '.github/workflows/desktop.yml'
 
@@ -30,27 +36,30 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: |
-            demo/package-lock.json
-            desktop/package-lock.json
+          cache: pnpm
       - run: rustup update stable --no-self-update
       - run: rustup default stable
       - if: runner.os == 'macOS'
         run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
       - run: npm ci --prefix demo
-      - run: npm ci --prefix desktop
+      - run: pnpm install --frozen-lockfile
       - run: npm test --prefix demo
-      - run: npm run web --prefix desktop
-      - run: cargo test --locked --manifest-path desktop/src-tauri/Cargo.toml
+      - run: pnpm check
+      - run: pnpm exec prettier --check apps/desktop/src packages
+      - run: pnpm web
+      - run: rustup component add clippy rustfmt
+      - run: cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml --check
+      - run: cargo clippy --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets -- -D warnings
+      - run: cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
       - name: Package desktop app
-        working-directory: desktop
-        run: npm run build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundle }}
+        working-directory: apps/desktop
+        run: pnpm build --target ${{ matrix.target }} --bundles ${{ matrix.bundle }}
       - uses: actions/upload-artifact@v4
         with:
           name: poke-life-${{ matrix.target }}
-          path: desktop/src-tauri/target/${{ matrix.target }}/release/bundle/${{ matrix.bundle }}/*.${{ matrix.extension }}
+          path: apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/${{ matrix.bundle }}/*.${{ matrix.extension }}
           if-no-files-found: error

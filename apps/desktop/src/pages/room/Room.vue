@@ -1,0 +1,185 @@
+<script setup lang="ts">
+import { onMounted, onUnmounted, ref, nextTick, watch } from 'vue'
+import { Star, Settings, Volume2, VolumeX, Eye, EyeOff, Scan } from 'lucide-vue-next'
+import { goal, taskXP } from '@poke-life/game-core'
+import { runWorld, type Interaction } from '@poke-life/game-renderer'
+import { portrait, weather, cup, book, rest } from './art'
+import { useLife } from '../../stores/life'
+import { useAudio } from './useAudio'
+import LifeDialog from './LifeDialog.vue'
+import QuestList from './QuestList.vue'
+
+const life = useLife(),
+  pop = useAudio()
+const canvas = ref<HTMLCanvasElement>(),
+  dialog = ref<InstanceType<typeof LifeDialog>>(),
+  quests = ref<InstanceType<typeof QuestList>>()
+const hidden = ref(false),
+  error = ref(false)
+const dust = Array.from({ length: 28 }, () => ({
+  left: Math.random() * 100 + '%',
+  top: Math.random() * 100 + '%',
+  width: 2 + Math.random() * 4 + 'px',
+  aspectRatio: 1,
+  animationDelay: -Math.random() * 7 + 's',
+}))
+let world: ReturnType<typeof runWorld> | undefined, clock: number
+watch(
+  () => life.stats.cups,
+  (cups) => world?.grow(cups, goal),
+)
+watch(
+  () => life.now,
+  (time) => world?.setTime(time),
+)
+onMounted(async () => {
+  try {
+    await life.init()
+  } catch {
+    error.value = true
+    return
+  }
+  await nextTick()
+  clock = window.setInterval(life.tick, 10000)
+  window.addEventListener('focus', life.tick)
+  try {
+    world = runWorld(canvas.value!, act)
+    world.grow(life.stats.cups, goal)
+  } catch (e) {
+    console.error(e)
+    dialog.value?.open('graphics')
+  }
+})
+onUnmounted(() => {
+  window.clearInterval(clock)
+  window.removeEventListener('focus', life.tick)
+  world?.dispose()
+  document.body.classList.remove('clean', 'outdoors', 'travelling')
+})
+async function act(kind: Interaction | 'rest') {
+  life.tick()
+  if (kind === 'drink') {
+    const cups = await life.water()
+    if (cups === undefined) return
+    world?.show('drink', cups === goal ? '八杯达成！' : '咕噜咕噜～')
+    pop(470)
+  } else if (kind === 'travel') pop(330)
+  else if (kind === 'sea') {
+    pop()
+    world?.show('yay', '听，海浪的声音～')
+  } else if (kind === 'cat') {
+    pop(880)
+    world?.show('cat', '小橘喜欢你！')
+  } else if (kind === 'flower') {
+    const left = goal - life.stats.cups
+    world?.show('yay', left > 0 ? '再喝 ' + left + ' 杯，小花就开啦' : '今天的花开啦！')
+  } else if (kind === 'rest') {
+    world?.show('rest', '闭眼休息一会儿…', 15000)
+    pop(270)
+  } else world?.show('yay', '今天也一起加油吧！')
+}
+function celebrate() {
+  pop(780)
+  world?.show('yay', '完成啦！ +' + taskXP + ' 经验')
+}
+function undo() {
+  const action = life.undo
+  life.dismiss()
+  action?.()
+}
+function toggleSound() {
+  life.state.sound = !life.state.sound
+  life.save()
+  pop()
+}
+function toggleUI() {
+  hidden.value = document.body.classList.toggle('clean')
+}
+</script>
+<template>
+  <p v-if="error" role="alert">暂时无法读取本机存档，请重新打开小屋。原存档已保留。</p>
+  <template v-if="life.ready">
+    <main id="world">
+      <canvas id="room" ref="canvas" aria-label="小满的 3D 工位，拖动转动视角，滚轮缩放"></canvas>
+      <div id="dust"><i v-for="(style, i) in dust" :key="i" :style="style"></i></div>
+      <div id="speech" hidden></div>
+      <div id="hotspots"></div>
+      <div id="veil"></div>
+    </main>
+    <header>
+      <button id="player" class="paper player" title="查看成长记录" @click="dialog?.open('growth')">
+        <span id="portrait" class="portrait" v-html="portrait"></span>
+        <span class="stats">
+          <span class="name"
+            ><b id="name">{{ life.state.name }}</b> <span id="level">Lv.{{ life.stats.level }}</span></span
+          >
+          <span class="meter"
+            ><Star /><span><b id="xp" :style="{ width: (life.stats.xp % 100) + '%' }"></b></span
+            ><small id="points">{{ life.stats.xp % 100 }}/100</small></span
+          >
+        </span>
+      </button>
+      <div class="tools">
+        <button id="log" class="paper clock" title="日常记录" @click="dialog?.open('journal')">
+          <span id="weather" v-html="weather"></span
+          ><span
+            ><b id="time">{{ life.now.toTimeString().slice(0, 5) }}</b
+            ><small id="date"
+              >{{ life.now.getMonth() + 1 }}月{{ life.now.getDate() }}日 周{{
+                '日一二三四五六'[life.now.getDay()]
+              }}</small
+            ></span
+          >
+        </button>
+        <button
+          id="sound"
+          class="paper circle"
+          aria-label="音乐和音效"
+          title="开关音乐和音效"
+          :aria-pressed="life.state.sound"
+          @click="toggleSound"
+        >
+          <Volume2 v-if="life.state.sound" /><VolumeX v-else />
+        </button>
+        <button id="settings" class="paper circle" aria-label="设置" @click="dialog?.open('settings')">
+          <Settings />
+        </button>
+      </div>
+    </header>
+    <QuestList
+      ref="quests"
+      @drink="act('drink')"
+      @edit="(task) => dialog?.open('task', task)"
+      @done="celebrate"
+    />
+    <div id="notice" :hidden="!life.notice" role="status">
+      {{ life.notice }}<button v-if="life.undo" @click="undo">撤销</button>
+    </div>
+    <nav id="actions" aria-label="日常互动">
+      <button id="drink" @click="act('drink')"><span v-html="cup"></span><b>喝水</b></button>
+      <button id="write" @click="dialog?.open('task')"><span v-html="book"></span><b>记任务</b></button>
+      <button id="rest" @click="act('rest')"><span v-html="rest"></span><b>小憩</b></button>
+    </nav>
+    <div id="view">
+      <button id="back" class="paper" hidden>回办公室</button>
+      <button
+        id="reset"
+        class="paper circle"
+        aria-label="复位视角"
+        title="复位视角"
+        @click="world?.reset()"
+      >
+        <Scan />
+      </button>
+      <button
+        id="hide"
+        class="paper circle"
+        :aria-label="hidden ? '显示界面' : '隐藏界面'"
+        @click="toggleUI"
+      >
+        <EyeOff v-if="hidden" /><Eye v-else />
+      </button>
+    </div>
+    <LifeDialog ref="dialog" @added="quests?.reveal()" />
+  </template>
+</template>

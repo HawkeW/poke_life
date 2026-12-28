@@ -1,0 +1,26 @@
+{
+  "name": "@poke-life/desktop",
+  "private": true,
+  "type": "module",
+  "version": "0.2.1",
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "web": "vite build",
+    "dev:web": "vite"
+  },
+  "dependencies": {
+    "@poke-life/contracts": "workspace:*",
+    "@poke-life/game-core": "workspace:*",
+    "@poke-life/game-renderer": "workspace:*",
+    "vue": "^3.5.0",
+    "pinia": "^3.0.0",
+    "lucide-vue-next": "0.544.0",
+    "@tauri-apps/api": "^2"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1",
+    "vite": "^7.3.0",
+    "@vitejs/plugin-vue": "^6.0.0"
+  }
+}
