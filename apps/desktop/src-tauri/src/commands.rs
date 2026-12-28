@@ -44,6 +44,9 @@ pub(crate) fn save_room(
 #[tauri::command]
 pub(crate) fn water(app: AppHandle, id: String, day: String, delta: i32) -> store::Result<i64> {
     let cups = app.state::<Store>().water(&id, &day, delta)?;
+    if delta > 0 && day == chrono::Local::now().date_naive().to_string() {
+        crate::scheduler::recorded(&app, crate::scheduler::Reminder::Water);
+    }
     let _ = app.emit(
         "water-changed",
         json!({"day":day,"cups":cups,"delta":delta}),

@@ -162,3 +162,25 @@ svg {
     transition: none;
   }
 }
+#pet.paused {
+  animation-play-state: paused;
+}
+#actions.prompt {
+  opacity: 1;
+  padding: 3px;
+  gap: 2px;
+}
+#actions.prompt button {
+  font-size: 12px;
+  padding: 5px 10px;
+}
+#actions.prompt #accept {
+  background: #ccebb9;
+  color: #355b34;
+}
+#actions.prompt #accept:hover {
+  background: #b2df9b;
+}
+#later {
+  color: #816447;
+}

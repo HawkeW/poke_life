@@ -1,5 +1,6 @@
 use crate::{
     commands::water,
+    scheduler::{self, Reminder},
     store::Store,
     windows::{open_room, restore, show_pet},
 };
@@ -8,7 +9,7 @@ use serde_json::json;
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
     tray::TrayIconBuilder,
-    App, Manager,
+    App, Emitter, Manager,
 };
 use uuid::Uuid;
 pub fn install(app: &App) -> Result<(), Box<dyn std::error::Error>> {
@@ -28,12 +29,21 @@ pub fn install(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         app.state::<Store>().device("reminders")? == Some(json!(true)),
         None::<&str>,
     )?;
+    let breaks = CheckMenuItem::with_id(
+        app,
+        "breaks",
+        "每 45 分钟提醒小憩",
+        true,
+        app.state::<Store>().device(Reminder::Rest.key())? == Some(json!(true)),
+        None::<&str>,
+    )?;
     let menu = Menu::with_items(
         app,
         &[
             &room,
             &drink,
             &reminders,
+            &breaks,
             &PredefinedMenuItem::separator(app)?,
             &show,
             &hide,
@@ -64,14 +74,23 @@ pub fn install(app: &App) -> Result<(), Box<dyn std::error::Error>> {
                         1,
                     );
                 }
-                "remind" => {
-                    let _ = app
-                        .state::<Store>()
-                        .set_device("reminders", json!(reminders.is_checked().unwrap_or(false)));
+                "remind" | "breaks" => {
+                    let (item, kind) = if event.id().as_ref() == "remind" {
+                        (&reminders, Reminder::Water)
+                    } else {
+                        (&breaks, Reminder::Rest)
+                    };
+                    if let Ok(checked) = item.is_checked() {
+                        if scheduler::enable(app, kind, checked).is_err() {
+                            let _ = item.set_checked(!checked);
+                        }
+                    }
                 }
                 "show" => restore(app),
                 "hide" => {
-                    let _ = pet.hide();
+                    if pet.hide().is_ok() {
+                        let _ = app.emit_to("pet", "pet-visible", false);
+                    }
                 }
                 "pass" => {
                     let _ = pet.set_ignore_cursor_events(true);

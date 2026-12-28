@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue'
+import type { Reminder } from '@poke-life/contracts'
 import { goal } from '@poke-life/game-core'
 
 type Pose = 'type' | 'wave' | 'stretch' | 'rest' | 'drink' | 'yay'
@@ -13,6 +14,7 @@ export function greeting(hour: number) {
 // Keep the sprite loop in CSS. Only the end of a reaction wakes JavaScript.
 export function createCompanion() {
   const pose = ref<Pose>('type')
+  const reminder = ref<Reminder | null>(null)
   const message = ref('')
   const seconds = ref(0)
   const bubble = computed(() => (seconds.value ? '闭眼休息 · ' + seconds.value + ' 秒' : message.value))
@@ -23,6 +25,7 @@ export function createCompanion() {
   function reset() {
     clearTimeout(alarm)
     pose.value = 'type'
+    reminder.value = null
     message.value = ''
     seconds.value = 0
   }
@@ -79,8 +82,21 @@ export function createCompanion() {
       alarm = setTimeout(() => react('八杯达成，小花开啦！', 'yay'), 1250)
     }
   }
+  function prompt(kind: Reminder, cups: number) {
+    if (!awake || pose.value !== 'type' || (kind === 'water' && cups >= goal)) return
+    react(
+      kind === 'water' ? '要不要喝口水？' : '一起歇一会儿吧？',
+      kind === 'water' ? 'wave' : 'stretch',
+      20000,
+    )
+    reminder.value = kind
+  }
+  function cancel(kind: Reminder) {
+    if (reminder.value === kind) reset()
+  }
   function celebrate() {
+    if (reminder.value) return
     if (pose.value !== 'rest' && pose.value !== 'drink') react('完成一件事，真棒！', 'yay')
   }
-  return { pose, bubble, seconds, visible, tap, sip, react, rest, celebrate }
+  return { pose, reminder, prompt, cancel, bubble, seconds, visible, tap, sip, react, rest, celebrate }
 }

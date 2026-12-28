@@ -2,6 +2,8 @@ import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import {
   snapshotSchema,
+  reminderSchema,
+  type Reminder,
   waterEventSchema,
   type Snapshot,
   type WaterEvent,
@@ -14,7 +16,14 @@ export const drink = (day: string, delta: 1 | -1 = 1) =>
 export const openRoom = () => invoke<void>('open_room')
 export const dragPet = () => invoke<void>('drag_pet')
 export const onTaskCompleted = (fn: () => void) => listen('task-completed', fn)
-export const onReminder = (fn: () => void) => listen('drink-reminder', fn)
+export const onReminder = (fn: (kind: Reminder) => void) =>
+  listen<unknown>('companion-reminder', ({ payload }) => fn(reminderSchema.parse(payload)))
+export const onCancelReminder = (fn: (kind: Reminder) => void) =>
+  listen<unknown>('cancel-reminder', ({ payload }) => fn(reminderSchema.parse(payload)))
+export const snooze = (kind: Reminder) => invoke<void>('snooze', { kind })
+export const startRest = () => invoke<void>('rest_started')
+export const onPetVisible = (fn: (show: boolean) => void) =>
+  listen<boolean>('pet-visible', ({ payload }) => fn(payload))
 export const onWater = (fn: (event: WaterEvent) => void) =>
   listen<unknown>('water-changed', ({ payload }) => fn(waterEventSchema.parse(payload)))
 

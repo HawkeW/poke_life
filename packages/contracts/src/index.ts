@@ -24,3 +24,5 @@ export type WaterEvent = z.infer<typeof waterEventSchema>
 export type Snapshot = z.infer<typeof snapshotSchema>
 export type Task = z.infer<typeof taskSchema>
 export type RoomUpdate = Pick<Snapshot, 'tasks' | 'name' | 'sound'> & { volume: number }
+export const reminderSchema = z.enum(['water', 'rest'])
+export type Reminder = z.infer<typeof reminderSchema>

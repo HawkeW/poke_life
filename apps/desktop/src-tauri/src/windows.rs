@@ -2,7 +2,7 @@ use crate::store::{self, Store};
 use serde_json::json;
 use std::{sync::mpsc, time::Duration};
 use tauri::{
-    AppHandle, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
     WindowEvent,
 };
 
@@ -62,6 +62,7 @@ pub(crate) fn show_pet(app: &AppHandle, reset: bool) -> Result<(), Box<dyn std::
     }
     pet.set_ignore_cursor_events(false)?;
     pet.show()?;
+    let _ = app.emit_to("pet", "pet-visible", true);
     Ok(())
 }
 

@@ -5,6 +5,10 @@ import { MoonStar, Play } from 'lucide-vue-next'
 import { dateKey, goal } from '@poke-life/game-core'
 import {
   onTaskCompleted,
+  onCancelReminder,
+  onPetVisible,
+  snooze,
+  startRest,
   readLife,
   drink,
   onWater,
@@ -14,11 +18,45 @@ import {
 } from '../../services/native'
 
 const cups = ref(0)
-const { pose, bubble, seconds, visible, tap, sip, react, rest, celebrate } = createCompanion()
+const { pose, reminder, prompt, cancel, bubble, seconds, visible, tap, sip, react, rest, celebrate } =
+  createCompanion()
 let day = dateKey(),
   clock: number
+let shown = true
+const paused = ref(false)
 function syncAnimation() {
-  visible(!document.hidden)
+  const hidden = document.hidden || !shown
+  if (hidden === paused.value && clock) return
+  paused.value = hidden
+  visible(!hidden)
+  window.clearTimeout(clock)
+  if (!hidden) {
+    const next = new Date()
+    next.setHours(24, 0, 0, 0)
+    clock = window.setTimeout(
+      () => {
+        clock = 0
+        syncAnimation()
+        void refresh()
+      },
+      next.getTime() - Date.now() + 100,
+    )
+  }
+}
+function toggleRest() {
+  if (!seconds.value) void startRest().catch(() => react('小憩计时未同步'))
+  rest()
+}
+async function later() {
+  const kind = reminder.value
+  if (!kind) return
+  cancel(kind)
+  try {
+    await snooze(kind)
+    if (pose.value === 'type') react('好，十分钟后再来～')
+  } catch {
+    react('稍后提醒设置失败')
+  }
 }
 let drag: [number, number] | null = null
 function start(e: PointerEvent) {
@@ -51,15 +89,18 @@ const listeners = [
     cups.value = event.cups
     if (event.delta > 0) sip(event.cups)
   }),
-  onReminder(() => react('喝口水，歇一歇吧', 'wave', 15000)),
+  onReminder((kind) => prompt(kind, cups.value)),
+  onCancelReminder(cancel),
+  onPetVisible((show) => {
+    shown = show
+    syncAnimation()
+    if (show) void refresh()
+  }),
 ]
 onMounted(async () => {
   syncAnimation()
   document.addEventListener('visibilitychange', syncAnimation)
   window.addEventListener('focus', refresh)
-  clock = window.setInterval(() => {
-    if (day !== dateKey()) void refresh()
-  }, 15000)
   await Promise.all(listeners)
   await refresh()
   if (!document.hidden && localStorage.getItem('lastGreeting') !== day && pose.value === 'type') {
@@ -69,7 +110,7 @@ onMounted(async () => {
 })
 onUnmounted(() => {
   visible(false)
-  window.clearInterval(clock)
+  window.clearTimeout(clock)
   document.removeEventListener('visibilitychange', syncAnimation)
   window.removeEventListener('focus', refresh)
   listeners.forEach(async (listener) => (await listener)())
@@ -80,6 +121,7 @@ onUnmounted(() => {
   <button
     id="pet"
     :data-pose="pose"
+    :class="{ paused }"
     @pointerdown="start"
     @pointermove="move"
     @lostpointercapture="drag = null"
@@ -87,13 +129,19 @@ onUnmounted(() => {
     @pointercancel="drag = null"
     @click="tap(cups)"
     @dblclick="room"
-    @contextmenu.prevent="rest"
+    @contextmenu.prevent="toggleRest"
     aria-label="小满，拖动移动，双击打开小屋"
     title="拖动移动 · 双击打开小屋 · 右键小憩"
   ></button>
   <span v-if="pose === 'yay'" class="stars" aria-hidden="true">✦</span>
   <span v-if="pose === 'rest'" class="zzz" aria-hidden="true">z Z</span>
-  <div id="actions">
+  <div v-if="reminder" id="actions" class="prompt">
+    <button id="accept" @click="reminder === 'water' ? water() : toggleRest()">
+      {{ reminder === 'water' ? '喝了一杯' : '小憩 15 秒' }}
+    </button>
+    <button id="later" @click="later">10 分钟后</button>
+  </div>
+  <div v-else id="actions">
     <button id="cup" @click="water" title="喝水打卡" aria-label="喝一杯水">
       <svg viewBox="0 0 22 22">
         <path d="M11 1Q3 11 3 14a8 8 0 0 0 16 0Q19 11 11 1" fill="#4bb5da" />
@@ -104,7 +152,7 @@ onUnmounted(() => {
       id="nap"
       :title="seconds ? '结束小憩' : '小憩 15 秒'"
       :aria-label="seconds ? '结束小憩' : '小憩 15 秒'"
-      @click="rest"
+      @click="toggleRest"
     >
       <Play v-if="seconds" /><MoonStar v-else />
     </button>
