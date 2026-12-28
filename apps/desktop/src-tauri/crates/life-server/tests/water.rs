@@ -211,3 +211,65 @@ fn version_two_history_is_preserved_and_not_uploaded() {
     assert_eq!(cups(&s), 2);
     assert_eq!(s.pending().unwrap(), 1);
 }
+
+#[tokio::test]
+async fn reconnect_keeps_local_days_separate_and_rejects_changed_retries_atomically() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("server.db");
+    let password = Uuid::new_v4().to_string();
+    life_server::add_user(&path, "rollover", &password).unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let app = life_server::router(&path).unwrap();
+    let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    let remote = Remote::new(&url).unwrap();
+    let session = remote
+        .login(Login {
+            username: "rollover".into(),
+            password,
+        })
+        .await
+        .unwrap();
+    let client_path = dir.path().join("client.db");
+    let client = Store::open(&client_path).unwrap();
+    client.bind(url, session.clone()).unwrap();
+    let yesterday = Uuid::new_v4().to_string();
+    client.water(&yesterday, DATE, 1).unwrap();
+    client
+        .water(&Uuid::new_v4().to_string(), "2026-12-29", 1)
+        .unwrap();
+    drop(client);
+    let client = Store::open(&client_path).unwrap();
+    assert_eq!(client.pending().unwrap(), 2);
+    flush(&remote, &client, &session).await;
+    assert_eq!(cups(&client), 1);
+    assert_eq!(client.cups("2026-12-29".parse().unwrap()).unwrap(), 1);
+    assert_eq!(total(&client, "life"), 10);
+    assert_eq!(total(&client, "健康"), 10);
+    let history = remote
+        .exchange(&session.token, &Batch::default())
+        .await
+        .unwrap();
+    let mut changed = history.changes[0].event.clone();
+    changed.day = "2026-12-29".parse().unwrap();
+    let mut fresh = changed.clone();
+    fresh.id = Uuid::new_v4();
+    assert!(remote
+        .exchange(
+            &session.token,
+            &Batch {
+                cursor: 0,
+                events: vec![fresh, changed]
+            }
+        )
+        .await
+        .is_err());
+    let unchanged = remote
+        .exchange(&session.token, &Batch::default())
+        .await
+        .unwrap();
+    assert_eq!(unchanged.changes.len(), 2);
+    assert_eq!(unchanged.changes[0].event, history.changes[0].event);
+    assert_eq!(unchanged.changes[1].event, history.changes[1].event);
+    server.abort();
+}
