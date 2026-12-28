@@ -49,7 +49,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: npm test --prefix demo
       - run: pnpm check
-      - run: pnpm exec prettier --check apps/desktop/src packages
+      - run: pnpm exec prettier --check apps/desktop/src apps/desktop/tools packages
       - run: pnpm web
       - run: rustup component add clippy rustfmt
       - run: cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml --check

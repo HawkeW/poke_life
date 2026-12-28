@@ -23,6 +23,7 @@ pub(crate) fn snapshot(store: State<Store>) -> store::Result<Value> {
 
 #[tauri::command]
 pub(crate) fn save_room(
+    app: AppHandle,
     store: State<Store>,
     tasks: Vec<Task>,
     name: String,
@@ -34,7 +35,10 @@ pub(crate) fn save_room(
         .map(serde_json::to_value)
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
-    store.save_room(tasks, name, sound, volume)
+    if store.save_room(tasks, name, sound, volume)? {
+        let _ = app.emit_to("pet", "task-completed", ());
+    }
+    Ok(())
 }
 
 #[tauri::command]

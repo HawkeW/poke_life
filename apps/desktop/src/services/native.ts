@@ -13,6 +13,7 @@ export const drink = (day: string, delta: 1 | -1 = 1) =>
   invoke<number>('water', { day, delta, id: crypto.randomUUID() })
 export const openRoom = () => invoke<void>('open_room')
 export const dragPet = () => invoke<void>('drag_pet')
+export const onTaskCompleted = (fn: () => void) => listen('task-completed', fn)
 export const onReminder = (fn: () => void) => listen('drink-reminder', fn)
 export const onWater = (fn: (event: WaterEvent) => void) =>
   listen<unknown>('water-changed', ({ payload }) => fn(waterEventSchema.parse(payload)))

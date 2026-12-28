@@ -197,6 +197,44 @@ export function human(scene: T.Object3D, standing = false) {
   ball(sip, skin, 0.204, -0.02, 0.042, 0.143, 0.124, 0.128)
   return {
     person,
+    // Sample a seamless eight-frame loop for the transparent desktop window.
+    poseForPet(mode: 'type' | 'wave' | 'stretch' | 'rest' | 'drink' | 'yay', phase: number) {
+      const angle = phase * 2 * Math.PI
+      const sway = Math.sin(angle)
+      const lift = (1 - Math.cos(angle)) / 2
+      this.animate(phase, mode)
+      const resting = mode === 'rest' || mode === 'stretch'
+      const drinking = mode === 'drink'
+      const waving = mode === 'wave'
+      const jumping = mode === 'yay'
+      const bob = jumping ? 0.105 * lift : 0.022 * sway
+      head.position.y = 2.21 + bob
+      head.rotation.y = waving ? 0.21 : sway * 0.04 + (drinking ? 0.11 : 0.35)
+      head.rotation.z = resting ? 0.19 + 0.06 * sway : waving ? -0.12 + 0.06 * sway : 0.055 * sway
+      head.rotation.x =
+        mode === 'rest'
+          ? 0.43 + bob
+          : mode === 'stretch'
+            ? -0.03 - 0.32 * lift
+            : drinking
+              ? -0.09 - 0.08 * lift
+              : mode === 'type'
+                ? 0.13 + bob
+                : -0.08
+      torso.scale.y = 1 + bob * 0.33
+      for (const eye of eyes)
+        eye.scale.y = resting || drinking || jumping || (mode === 'type' && phase === 0) ? 0.105 : 1
+      sip.rotation.x = -0.42 - 0.19 * lift
+      sip.position.y = 1.91 + 0.04 * lift
+      hands.forEach((arm, i) => {
+        const side = i ? 1 : -1
+        arm.rotation.order = 'ZXY'
+        if (mode === 'type') arm.rotation.x = 0.04 + 0.086 * side * Math.sin(angle * 2)
+        if (waving && !i) arm.rotation.set(-1.15, 0.34, 0.8 + 0.36 * Math.sin(2 * angle), 'ZXY')
+        if (jumping) arm.rotation.set(-0.88 - 0.4 * lift, side * 0.4, -side * (0.86 - 0.17 * lift), 'ZXY')
+        if (mode === 'stretch') arm.rotation.set(-0.51 - 0.67 * lift, side * 0.52, -side * 0.96, 'ZXY')
+      })
+    },
     animate(t: number, mode: string, walking = false) {
       const rest = mode === 'rest',
         drinking = mode === 'drink',

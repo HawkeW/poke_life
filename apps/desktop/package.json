@@ -7,20 +7,22 @@
     "dev": "tauri dev",
     "build": "tauri build",
     "web": "vite build",
-    "dev:web": "vite"
+    "dev:web": "vite",
+    "export:pet": "node --experimental-strip-types tools/export-pet.ts"
   },
   "dependencies": {
     "@poke-life/contracts": "workspace:*",
     "@poke-life/game-core": "workspace:*",
     "@poke-life/game-renderer": "workspace:*",
-    "vue": "^3.5.0",
-    "pinia": "^3.0.0",
+    "@tauri-apps/api": "^2",
     "lucide-vue-next": "0.544.0",
-    "@tauri-apps/api": "^2"
+    "pinia": "^3.0.0",
+    "vue": "^3.5.0"
   },
   "devDependencies": {
     "@tauri-apps/cli": "2.13.1",
-    "vite": "^7.3.0",
-    "@vitejs/plugin-vue": "^6.0.0"
+    "@vitejs/plugin-vue": "^6.0.0",
+    "playwright-core": "1.56.1",
+    "vite": "^7.3.0"
   }
 }

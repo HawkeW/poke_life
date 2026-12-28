@@ -8,10 +8,10 @@
     "build": "pnpm --filter @poke-life/desktop build",
     "web": "pnpm --filter @poke-life/desktop web",
     "typecheck": "vue-tsc --noEmit",
-    "lint": "eslint apps/desktop/src packages",
-    "test": "vitest run packages",
+    "lint": "eslint apps/desktop/src apps/desktop/tools packages",
+    "test": "vitest run packages apps/desktop/src",
     "check": "pnpm typecheck && pnpm lint && pnpm test",
-    "format": "prettier --write apps/desktop/src packages"
+    "format": "prettier --write apps/desktop/src apps/desktop/tools packages"
   },
   "devDependencies": {
     "@types/node": "^24",

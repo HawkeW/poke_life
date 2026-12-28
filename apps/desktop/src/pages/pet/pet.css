@@ -28,7 +28,8 @@ button:focus-visible {
   bottom: 9px;
   width: 192px;
   height: 192px;
-  background: url(pet.webp) 0 0/400% 300%;
+  background: url(pet.webp) 0 0/800% 600% no-repeat;
+  animation: frames 1.2s steps(8) infinite;
   cursor: grab;
   filter: drop-shadow(0 6px 3px #51360538);
 }
@@ -87,4 +88,77 @@ html:hover #actions,
 svg {
   width: 19px;
   height: 19px;
+}
+/* 8 cells per loop, the last frame starts at 100% of the usable width. */
+@keyframes frames {
+  to {
+    background-position-x: 114.285714%;
+  }
+}
+#pet[data-pose='wave'] {
+  background-position-y: 20%;
+  animation-duration: 0.95s;
+}
+#pet[data-pose='stretch'] {
+  background-position-y: 40%;
+  animation-duration: 3.4s;
+}
+#pet[data-pose='rest'] {
+  background-position-y: 60%;
+  animation-duration: 3s;
+}
+#pet[data-pose='drink'] {
+  background-position-y: 80%;
+  animation-duration: 1.25s;
+}
+#pet[data-pose='yay'] {
+  background-position-y: 100%;
+  animation-duration: 0.68s;
+}
+#nap {
+  color: #716a9f;
+}
+.stars,
+.zzz {
+  pointer-events: none;
+  position: absolute;
+  font-size: 19px;
+  left: 45px;
+  top: 62px;
+  color: #ffd05a;
+  text-shadow: 0 1px 2px #884e2480;
+  animation: twinkle 0.85s alternate infinite ease-in-out;
+}
+.stars:after {
+  content: '✦';
+  position: absolute;
+  left: 107px;
+  top: -9px;
+  font-size: 15px;
+}
+.zzz {
+  color: #fffbea;
+  left: 145px;
+  font-size: 14px;
+  animation-duration: 1.6s;
+}
+@keyframes twinkle {
+  from {
+    opacity: 0.5;
+    transform: translateY(5px);
+  }
+  to {
+    transform: translateY(-4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #pet,
+  .stars,
+  .zzz {
+    animation: none;
+    background-position-x: 42.857143%;
+  }
+  #actions {
+    transition: none;
+  }
 }

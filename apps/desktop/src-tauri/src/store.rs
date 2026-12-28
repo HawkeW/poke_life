@@ -141,7 +141,8 @@ impl Store {
         name: String,
         sound: bool,
         volume: u8,
-    ) -> Result<()> {
+    ) -> Result<bool> {
+        let mut completed = false;
         self.update(|data, db| {
             let day = Local::now().date_naive().to_string();
             let old = data["tasks"].as_array().ok_or("存档缺少任务列表")?;
@@ -149,7 +150,14 @@ impl Store {
                 if !task["id"].is_string() {
                     return Err("无效任务".into());
                 }
-                if !old.iter().any(|t| t == task) {
+                let before = old.iter().find(|t| t["id"] == task["id"]);
+                if task["done"].is_string()
+                    && task["deleted"] != true
+                    && before.is_some_and(|t| t["done"].is_null())
+                {
+                    completed = true;
+                }
+                if before != Some(task) {
                     Self::append(db, &Uuid::new_v4().to_string(), &day, "task", task)?;
                 }
             }
@@ -166,13 +174,32 @@ impl Store {
             .map_err(err)?;
             Ok(())
         })?;
-        Ok(())
+        Ok(completed)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_newly_completed_tasks_celebrate() {
+        let store = Store::open(Path::new(":memory:")).unwrap();
+        let save = |task: Value| {
+            store
+                .save_room(vec![task], "小满".into(), true, 30)
+                .unwrap()
+        };
+        let mut task = json!({"id":"a","done":null});
+        assert!(!save(task.clone()));
+        task["done"] = json!("2026-12-28");
+        assert!(save(task.clone()));
+        assert!(!save(task.clone()));
+        task["title"] = json!("rename");
+        assert!(!save(task.clone()));
+        task["done"] = Value::Null;
+        assert!(!save(task));
+    }
+
     #[test]
     fn reopen_preserves_progress_and_rolls_back_invalid_edits() {
         let path = std::env::temp_dir().join(format!("poke-life-{}.sqlite3", Uuid::new_v4()));
