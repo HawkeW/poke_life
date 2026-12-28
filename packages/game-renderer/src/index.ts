@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { pinch } from './pinch.js'
 import { furnish, dailyFlower } from './room.js'
 import { makeSouvenir } from './souvenir.js'
 import { pet, human } from './actors.js'
@@ -26,7 +27,9 @@ export function runWorld(canvas: HTMLCanvasElement, act: (kind: Interaction) => 
   const sun = new T.DirectionalLight(0xffebc2, 2.04)
   sun.position.set(5, 9, 4)
   sun.castShadow = true
-  sun.shadow.mapSize.set(2048, 2048)
+  const mobile = matchMedia('(pointer:coarse)').matches
+  const shadowSize = mobile ? 1024 : 2048
+  sun.shadow.mapSize.set(shadowSize, shadowSize)
   Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 0.2, far: 30 })
   sun.shadow.normalBias = 0.016
   sun.shadow.bias = -0.00035
@@ -166,7 +169,9 @@ export function runWorld(canvas: HTMLCanvasElement, act: (kind: Interaction) => 
   function resize() {
     width = innerWidth
     height = innerHeight
-    renderer.setPixelRatio(Math.min(1.8, devicePixelRatio, Math.sqrt(3800000 / (width * height))))
+    renderer.setPixelRatio(
+      Math.min(mobile ? 1.5 : 1.8, devicePixelRatio, Math.sqrt(3800000 / (width * height))),
+    )
     renderer.setSize(width, height, false)
     project()
   }
@@ -188,14 +193,28 @@ export function runWorld(canvas: HTMLCanvasElement, act: (kind: Interaction) => 
       if (obj.visible && ray.intersectObject(obj, true).length) return key
     }
   }
+  const gesture = pinch()
   canvas.onpointerdown = (e) => {
-    if (transition || !e.isPrimary) return
+    if (transition) return
+    if (e.pointerType === 'touch') {
+      canvas.setPointerCapture(e.pointerId)
+      if (gesture.down(e.pointerId, e.clientX, e.clientY, zoomGoal)) {
+        start = null
+        return
+      }
+    }
+    if (!e.isPrimary) return
     azGoal = az
     altGoal = alt
     start = { x: e.clientX, y: e.clientY, az, alt }
     canvas.setPointerCapture(e.pointerId)
   }
   canvas.onpointermove = (e) => {
+    if (e.pointerType === 'touch') {
+      const size = gesture.move(e.pointerId, e.clientX, e.clientY)
+      if (size !== undefined) zoomGoal = size
+      if (gesture.active || !start) return
+    }
     if (!start) {
       canvas.style.cursor = hit(e) ? 'pointer' : 'grab'
       return
@@ -210,10 +229,12 @@ export function runWorld(canvas: HTMLCanvasElement, act: (kind: Interaction) => 
       ? T.MathUtils.clamp(start.alt + dy * 0.004, -0.28, 0.83)
       : T.MathUtils.clamp(start.alt + dy * 0.004, 0.24, 1.07)
   }
-  canvas.onpointercancel = () => {
+  canvas.onpointercancel = (e) => {
+    gesture.up(e.pointerId)
     start = null
   }
   canvas.onpointerup = (e) => {
+    if (gesture.up(e.pointerId)) return
     if (start && Math.hypot(start.x - e.clientX, start.y - e.clientY) < 6) {
       const key = hit(e, true)
       if (key) interact(key)

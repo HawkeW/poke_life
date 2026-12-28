@@ -50,3 +50,23 @@ export function saveRoom({ cliRevision, library, tasks, name, sound, musicVolume
   return result
 }
 export const present = (grant: string, skip: boolean) => invoke<void>('present', { grant, skip })
+
+export const android = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)
+const reminderId = 3501
+export async function scheduleReminder(minutes: 0 | 45 | 60) {
+  const notifications = await import('@tauri-apps/plugin-notification')
+  if (
+    minutes > 0 &&
+    !(await notifications.isPermissionGranted()) &&
+    (await notifications.requestPermission()) !== 'granted'
+  ) {
+    throw new Error('请在系统设置中允许小满日常发送通知')
+  }
+  await notifications.cancel([reminderId])
+  if (!minutes) return
+  const body = minutes === 60 ? '喝口水吧，回小屋记一杯。' : '站起来走走，让眼睛休息一下吧。'
+  const schedule = notifications.Schedule.at(new Date(Date.now() + minutes * 60000))
+  await invoke('plugin:notification|notify', {
+    options: { id: reminderId, title: '小满日常', body, schedule },
+  })
+}

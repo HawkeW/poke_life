@@ -5,6 +5,8 @@
   "packageManager": "pnpm@10.28.2",
   "scripts": {
     "install:agent": "node scripts/install-agent.mjs",
+    "android:init": "pnpm --filter @poke-life/desktop android init --ci --skip-targets-install",
+    "android:apk": "node scripts/prepare-android.mjs && pnpm --filter @poke-life/desktop android build --apk --debug --ci --target aarch64 x86_64",
     "dev": "pnpm --filter @poke-life/desktop dev",
     "build": "pnpm --filter @poke-life/desktop build",
     "web": "pnpm --filter @poke-life/desktop web",

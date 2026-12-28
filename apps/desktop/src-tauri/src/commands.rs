@@ -26,6 +26,7 @@ pub(crate) fn grants(store: State<Store>, after: i64) -> store::Result<Vec<Value
     store.grants(after)
 }
 
+#[cfg(desktop)]
 #[tauri::command]
 pub(crate) fn daily_cups(store: State<Store>, day: String) -> store::Result<i64> {
     store.cups(day.parse().map_err(|_| "无效日期".to_owned())?)
@@ -47,6 +48,8 @@ pub(crate) fn save_room(
     store: State<Store>,
     update: RoomUpdate,
 ) -> store::Result<()> {
+    #[cfg(mobile)]
+    let _ = app;
     let RoomUpdate {
         tasks,
         library,
@@ -61,6 +64,7 @@ pub(crate) fn save_room(
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
     if store.save_room(tasks, name, sound, volume, library, revision)? {
+        #[cfg(desktop)]
         let _ = app.emit_to("pet", "task-completed", ());
     }
     Ok(())
@@ -69,6 +73,7 @@ pub(crate) fn save_room(
 #[tauri::command]
 pub(crate) fn water(app: AppHandle, id: String, day: String, delta: i32) -> store::Result<i64> {
     let cups = app.state::<Store>().water(&id, &day, delta)?;
+    #[cfg(desktop)]
     if delta > 0 && day == chrono::Local::now().date_naive().to_string() {
         crate::scheduler::recorded(&app, crate::scheduler::Reminder::Water);
     }

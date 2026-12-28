@@ -65,6 +65,7 @@ onMounted(async () => {
   await nextTick()
   clock = window.setInterval(life.tick, 10000)
   window.addEventListener('focus', life.tick)
+  document.addEventListener('visibilitychange', life.tick)
   try {
     world = runWorld(canvas.value!, act)
     world.grow(life.stats.cups, goal)
@@ -77,6 +78,7 @@ onMounted(async () => {
 onUnmounted(() => {
   window.clearInterval(clock)
   window.removeEventListener('focus', life.tick)
+  document.removeEventListener('visibilitychange', life.tick)
   world?.dispose()
   document.body.classList.remove('clean', 'outdoors', 'travelling')
 })
@@ -125,7 +127,7 @@ function toggleUI() {
   <p v-if="error" role="alert">暂时无法读取本机存档，请重新打开小屋。原存档已保留。</p>
   <template v-if="life.ready">
     <main id="world">
-      <canvas id="room" ref="canvas" aria-label="小满的 3D 工位，拖动转动视角，滚轮缩放"></canvas>
+      <canvas id="room" ref="canvas" aria-label="小满的 3D 工位，拖动转动视角，双指或滚轮缩放"></canvas>
       <div id="dust"><i v-for="(style, i) in dust" :key="i" :style="style"></i></div>
       <div id="speech" hidden></div>
       <div id="hotspots"></div>

@@ -1,0 +1,13 @@
+{
+  "app": {
+    "windows": [
+      {
+        "label": "room",
+        "url": "index.html",
+        "title": "小满日常"
+      }
+    ],
+    "security": { "capabilities": ["companion", "mobile-reminders"] }
+  },
+  "bundle": { "android": { "minSdkVersion": 26 } }
+}

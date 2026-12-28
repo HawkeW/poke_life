@@ -5,7 +5,7 @@ import { goal, taskXP, describeXP } from '@poke-life/game-core'
 import type { Task } from '@poke-life/contracts'
 import { useLife } from '../../stores/life'
 const life = useLife(),
-  folded = ref(false)
+  folded = ref(matchMedia('(max-width: 719px), (max-height: 610px)').matches)
 const emit = defineEmits<{ edit: [task?: Task]; drink: []; done: [xp: number] }>()
 const logging = ref<Task>()
 const minutes = ref(1)
@@ -47,7 +47,9 @@ defineExpose({
   <section id="quests" class="paper quests">
     <div class="heading">
       <button id="fold" :aria-expanded="!folded" @click="folded = !folded">
-        <ClipboardCheck />今日任务<ChevronUp />
+        <ClipboardCheck />今日任务<small v-if="folded" class="summary"
+          >{{ life.stats.cups }} / {{ goal }} 杯 · {{ life.tasks.filter((t) => !t.done).length }} 项</small
+        ><ChevronUp />
       </button>
       <button id="add" aria-label="添加任务" @click="emit('edit')"><Plus /></button>
     </div>
@@ -120,6 +122,12 @@ defineExpose({
   </section>
 </template>
 <style scoped>
+.summary {
+  color: #437481;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
 .taskname small {
   display: block;
   color: #8c785b;

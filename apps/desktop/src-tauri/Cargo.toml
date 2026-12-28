@@ -4,19 +4,19 @@ resolver = "2"
 
 [package]
 name = "poke-life"
-version = "0.3.4"
+version = "0.3.5"
 edition = "2021"
 default-run = "poke-life"
 
 [lib]
 name = "poke_life_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon", "macos-private-api"] }
-tauri-plugin-single-instance = "2"
+tauri = { version = "2", features = ["macos-private-api"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 chrono = "0.4"
@@ -26,3 +26,10 @@ uuid = { version = "1", features = ["v4"] }
 [profile.dev]
 debug = 0
 incremental = false
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri = { version = "2", features = ["macos-private-api", "tray-icon"] }
+tauri-plugin-single-instance = "2"
+
+[target.'cfg(target_os = "android")'.dependencies]
+tauri-plugin-notification = "2"

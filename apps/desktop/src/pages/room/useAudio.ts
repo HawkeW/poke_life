@@ -30,9 +30,15 @@ export function useAudio() {
   function unlock() {
     if (life.state.sound && audio?.state === 'suspended') void audio.resume()
   }
+  function visibility() {
+    if (document.hidden) void audio?.suspend()
+    else unlock()
+  }
+  document.addEventListener('visibilitychange', visibility)
   const events = ['pointerdown', 'pointerup', 'keydown', 'click']
   events.forEach((e) => document.addEventListener(e, unlock))
   onUnmounted(() => {
+    document.removeEventListener('visibilitychange', visibility)
     events.forEach((e) => document.removeEventListener(e, unlock))
     void audio?.close()
   })

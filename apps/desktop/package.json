@@ -2,8 +2,9 @@
   "name": "@poke-life/desktop",
   "private": true,
   "type": "module",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "scripts": {
+    "android": "tauri android",
     "dev": "tauri dev",
     "build": "tauri build",
     "web": "vite build",
@@ -15,6 +16,7 @@
     "@poke-life/game-core": "workspace:*",
     "@poke-life/game-renderer": "workspace:*",
     "@tauri-apps/api": "^2",
+    "@tauri-apps/plugin-notification": "^2.8.1",
     "lucide-vue-next": "0.544.0",
     "pinia": "^3.0.0",
     "vue": "^3.5.0"

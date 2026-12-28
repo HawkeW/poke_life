@@ -122,9 +122,7 @@ svg {
     padding: 0 8px;
   }
   #back {
-    position: fixed;
-    top: 76px;
-    right: 10px;
+    white-space: nowrap;
     font-size: 13px;
     height: 36px;
   }
@@ -759,6 +757,11 @@ dialog .link {
     bottom: 16px;
     right: 10px;
     flex-direction: column;
+    align-items: flex-end;
+    pointer-events: none;
+  }
+  #view button {
+    pointer-events: auto;
   }
   nav {
     bottom: 20px;
@@ -900,4 +903,92 @@ dialog .row .link {
 }
 #keepsake > svg {
   margin: 0 auto;
+}
+@media (max-width: 719px), (max-height: 610px) {
+  header {
+    top: calc(10px + env(safe-area-inset-top));
+    left: calc(10px + env(safe-area-inset-left));
+    right: calc(10px + env(safe-area-inset-right));
+  }
+  .quests {
+    top: calc(75px + env(safe-area-inset-top));
+    left: calc(10px + env(safe-area-inset-left));
+    width: min(262px, calc(100vw - 20px));
+    max-height: calc(100dvh - 184px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow: auto;
+  }
+  .heading {
+    height: 44px;
+  }
+  #fold {
+    gap: 5px;
+    min-height: 42px;
+  }
+  #add {
+    width: 34px;
+    height: 34px;
+  }
+  #tasks {
+    max-height: 22dvh;
+  }
+  .task {
+    min-height: 44px;
+  }
+  nav {
+    bottom: calc(18px + env(safe-area-inset-bottom));
+  }
+  #view {
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    right: calc(10px + env(safe-area-inset-right));
+  }
+  .delivery {
+    bottom: calc(108px + env(safe-area-inset-bottom));
+    white-space: nowrap;
+  }
+  dialog {
+    max-height: calc(100dvh - 40px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    padding: 16px;
+  }
+}
+@media (max-width: 420px) {
+  nav {
+    gap: 8px;
+  }
+  nav span {
+    width: 60px;
+    height: 60px;
+  }
+  .tools {
+    gap: 4px;
+  }
+  .circle {
+    width: 36px;
+    height: 36px;
+  }
+  .player {
+    padding-right: 6px;
+  }
+  .name {
+    gap: 3px;
+  }
+  .row {
+    flex-wrap: wrap;
+  }
+}
+@media (max-height: 500px) {
+  .quests {
+    top: calc(66px + env(safe-area-inset-top));
+    max-height: calc(100dvh - 90px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    width: 243px;
+  }
+  .quests:has(#contents:not([hidden])) {
+    z-index: 3;
+  }
+  nav span {
+    width: 48px;
+    height: 48px;
+  }
+  nav {
+    bottom: calc(12px + env(safe-area-inset-bottom));
+  }
 }
