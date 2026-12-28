@@ -1,0 +1,9 @@
+{
+  "title": "拍一张日落",
+  "repeat": "once",
+  "mode": "check",
+  "target": 1,
+  "life": 30,
+  "attributes": { "创造": 20 },
+  "skills": [{ "name": "摄影", "xp": 30 }]
+}

@@ -8,7 +8,27 @@ export const skillSchema = z.object({
   fields: z.array(z.enum(attributes)),
 })
 export type Skill = z.infer<typeof skillSchema>
-const librarySchema = z.object({ skills: z.array(skillSchema) })
+const amount = z.number().int().min(0).max(100000)
+export const templateSchema = z
+  .strictObject({
+    title: z.string().trim().min(1).max(48),
+    repeat: z.enum(['once', 'daily']),
+    mode: z.enum(['check', 'count', 'minutes']),
+    target: z.number().int().positive().max(10000),
+    life: amount,
+    attributes: z.partialRecord(z.enum(attributes), amount),
+    skills: z.array(z.strictObject({ name: skillSchema.shape.name, xp: amount.min(1) })).max(12),
+  })
+  .refine((t) => t.mode !== 'check' || t.target === 1, { message: '单次完成的目标应为 1' })
+  .refine(
+    (t) => new Set(t.skills.map((x) => x.name.normalize('NFKC').toLowerCase())).size === t.skills.length,
+    { message: '同一技能只能出现一次' },
+  )
+export type Template = z.infer<typeof templateSchema>
+const librarySchema = z.object({
+  skills: z.array(skillSchema),
+  templates: z.array(templateSchema).optional(),
+})
 export const grantSchema = z.object({
   seq: z.number().int().positive(),
   event: z.string(),
@@ -26,6 +46,15 @@ export const taskSchema = z.looseObject({
   title: z.string(),
   created: z.iso.date(),
   done: z.iso.date().nullable(),
+  plan: z
+    .object({
+      series: z.uuid().optional(),
+      mode: z.enum(['check', 'count', 'minutes']),
+      target: z.number().int().positive().max(10000),
+      value: z.number().int().min(0).max(10000),
+      xp: z.record(z.string(), amount),
+    })
+    .optional(),
   deleted: z.boolean().optional(),
 })
 export const snapshotSchema = z.object({

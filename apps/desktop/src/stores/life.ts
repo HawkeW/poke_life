@@ -1,7 +1,18 @@
 import { defineStore } from 'pinia'
 import { ref, computed, onScopeDispose } from 'vue'
-import { goal, waterXP, dateKey, newLife, summary, addTask, toggleTask } from '@poke-life/game-core'
-import type { Task } from '@poke-life/contracts'
+import {
+  goal,
+  waterXP,
+  dateKey,
+  newLife,
+  summary,
+  assign,
+  recordProgress,
+  startDay,
+  toggleTask,
+  knownSkills,
+} from '@poke-life/game-core'
+import type { Task, Template } from '@poke-life/contracts'
 import * as native from '../services/native'
 
 export const useLife = defineStore('life', () => {
@@ -28,7 +39,10 @@ export const useLife = defineStore('life', () => {
   function tick() {
     const last = day.value
     now.value = new Date()
-    if (last !== day.value) dismiss()
+    if (last !== day.value) {
+      dismiss()
+      if (ready.value && startDay(state.value, day.value)) save()
+    }
   }
   let updates = Promise.resolve()
   function syncGrants() {
@@ -37,8 +51,16 @@ export const useLife = defineStore('life', () => {
         const list = (state.value.grants ??= [])
         const entries = await native.readGrants(list.at(-1)?.seq ?? 0)
         const previous = stats.value.level
+        const before = knownSkills(library.value.skills, stats.value.totals)
         list.push(...entries)
-        if (stats.value.level > previous) notify('升级啦！人生 Lv.' + stats.value.level)
+        const messages: string[] = []
+        if (stats.value.level > previous) messages.push('人生升级 Lv.' + stats.value.level)
+        for (const item of knownSkills(library.value.skills, stats.value.totals)) {
+          const old = before.find((s) => s.id === item.id)
+          if (!old) messages.push('发现新技能 · ' + item.name)
+          else if (item.level > old.level) messages.push(item.name + ' 升至 Lv.' + item.level)
+        }
+        if (messages.length) notify(messages.join('　'))
       })
       .catch(() => notify('成长记录读取失败，请重开小屋'))
     return updates
@@ -53,6 +75,7 @@ export const useLife = defineStore('life', () => {
     state.value = await native.readLife()
     state.value.library ??= { skills: [] }
     ready.value = true
+    if (startDay(state.value, day.value)) save()
   }
   onScopeDispose(() => {
     window.clearTimeout(timer)
@@ -90,15 +113,15 @@ export const useLife = defineStore('life', () => {
       notify('撤销失败，请重试')
     }
   }
-  function edit(title: string, task?: Task) {
+  function create(input: Template, remember: boolean) {
     tick()
-    if (task) task.title = title.trim()
-    else addTask(state.value, day.value, title)
+    assign(state.value, day.value, input, remember)
     save()
   }
-  function toggle(task: Task) {
+  function toggle(task: Task, amount?: number) {
     tick()
-    toggleTask(state.value, day.value, task.id)
+    if (task.plan) recordProgress(task, day.value, amount ?? (task.done ? -1 : 1))
+    else toggleTask(state.value, day.value, task.id)
     save()
   }
   function remove(task: Task) {
@@ -121,7 +144,11 @@ export const useLife = defineStore('life', () => {
     tick,
     save,
     water,
-    edit,
+    create,
+    rename(task: Task, title: string) {
+      task.title = title.trim()
+      save()
+    },
     toggle,
     remove,
     notify,

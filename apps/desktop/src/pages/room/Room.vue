@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, nextTick, watch } from 'vue'
 import { Star, Settings, Volume2, VolumeX, Eye, EyeOff, Scan } from 'lucide-vue-next'
-import { goal, taskXP } from '@poke-life/game-core'
+import { goal } from '@poke-life/game-core'
 import { runWorld, type Interaction } from '@poke-life/game-renderer'
 import { portrait, weather, cup, book, rest } from './art'
 import { useLife } from '../../stores/life'
@@ -78,9 +78,9 @@ async function act(kind: Interaction | 'rest') {
     pop(270)
   } else world?.show('yay', '今天也一起加油吧！')
 }
-function celebrate() {
+function celebrate(xp: number) {
   pop(780)
-  world?.show('yay', '完成啦！ +' + taskXP + ' 经验')
+  world?.show('yay', '完成啦！ +' + xp + ' 经验')
 }
 function undo() {
   const action = life.undo

@@ -1,15 +1,30 @@
 <script setup lang="ts">
 import { ref, nextTick } from 'vue'
 import { Plus, ClipboardCheck, ChevronUp, GlassWater, Check, Pencil } from 'lucide-vue-next'
-import { goal } from '@poke-life/game-core'
+import { goal, taskXP, describeXP } from '@poke-life/game-core'
 import type { Task } from '@poke-life/contracts'
 import { useLife } from '../../stores/life'
 const life = useLife(),
   folded = ref(false)
-const emit = defineEmits<{ edit: [task?: Task]; drink: []; done: [] }>()
+const emit = defineEmits<{ edit: [task?: Task]; drink: []; done: [xp: number] }>()
+const logging = ref<Task>()
+const minutes = ref(1)
 function toggle(task: Task) {
+  if (task.plan?.mode === 'minutes') {
+    logging.value = task
+    minutes.value = task.plan.target - task.plan.value
+    return
+  }
   life.toggle(task)
-  if (task.done) emit('done')
+  if (task.done) emit('done', task.plan?.xp.life ?? taskXP)
+}
+function log() {
+  const t = logging.value
+  if (!t?.plan || !Number.isInteger(minutes.value)) return
+  const wasDone = t.done
+  life.toggle(t, minutes.value)
+  if (t.done && !wasDone) emit('done', t.plan.xp.life)
+  logging.value = undefined
 }
 const list = ref<HTMLElement>()
 defineExpose({
@@ -49,14 +64,75 @@ defineExpose({
       </button>
       <div id="tasks" ref="list">
         <div v-for="task in life.tasks" :key="task.id" class="task" :class="{ done: task.done }">
-          <button role="checkbox" :aria-checked="!!task.done" @click="toggle(task)">
+          <button
+            :title="describeXP(task.plan?.xp ?? { life: taskXP }, life.library.skills)"
+            role="checkbox"
+            :aria-checked="!!task.done"
+            @click="toggle(task)"
+          >
             <span class="check"><Check v-if="task.done" /></span
-            ><span class="taskname">{{ task.title }}</span>
+            ><span class="taskname"
+              >{{ task.title
+              }}<small v-if="task.plan">
+                {{ task.plan.series ? '每日' : '支线' }} ·
+                {{
+                  task.plan.mode === 'check'
+                    ? ''
+                    : task.plan.value +
+                      '/' +
+                      task.plan.target +
+                      (task.plan.mode === 'minutes' ? ' 分钟' : ' 次') +
+                      ' · '
+                }}人生 +{{ task.plan.xp.life }}
+              </small></span
+            >
+          </button>
+          <button
+            v-if="task.plan?.mode === 'count' && task.plan.value"
+            aria-label="减一次"
+            @click="life.toggle(task, -1)"
+          >
+            −
           </button>
           <button aria-label="编辑任务" @click="emit('edit', task)"><Pencil /></button>
         </div>
       </div>
+      <form v-if="logging?.plan" class="log" @submit.prevent="log">
+        <label
+          >{{ logging.title }} · 增减分钟
+          <input
+            v-model.number="minutes"
+            type="number"
+            required
+            :min="-logging.plan.value"
+            :max="logging.plan.target - logging.plan.value"
+        /></label>
+        <button type="button" @click="logging = undefined">取消</button><button>记录</button>
+      </form>
       <button id="new" class="link" @click="emit('edit')"><Plus />添加待办</button>
     </div>
   </section>
 </template>
+<style scoped>
+.taskname small {
+  display: block;
+  color: #8c785b;
+  font-size: 11px;
+  margin-top: 3px;
+}
+.log {
+  font-size: 13px;
+  display: flex;
+  align-items: end;
+  gap: 10px;
+  padding: 5px;
+}
+.log input {
+  padding: 6px;
+}
+.log button {
+  flex-shrink: 0;
+  color: var(--green);
+  padding: 6px 0;
+}
+</style>

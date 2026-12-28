@@ -112,13 +112,23 @@ pub fn task(db: &Connection, id: &str, previous: Option<&Value>, task: &Value) -
     }
     let key = task["id"].as_str().ok_or("无效任务")?;
     if let Some(day) = new {
+        let fallback = json!({"life":15});
+        let xp = task["plan"].get("xp").unwrap_or(&fallback);
+        let rewards = xp.as_object().ok_or("无效经验配置")?;
+        if !rewards.contains_key("life")
+            || rewards
+                .values()
+                .any(|v| !matches!(v.as_u64(), Some(0..=100000)))
+        {
+            return Err("无效经验值".into());
+        }
         grant(
             db,
             id,
             &format!("task/{day}/{key}"),
             task["title"].as_str().unwrap_or("待办"),
             "task/1",
-            &json!({"life":15}),
+            xp,
         )
     } else if let Some(day) = old {
         reverse(db, id, &format!("task/{day}/{key}"))
@@ -153,6 +163,36 @@ mod tests {
             .iter()
             .filter_map(|g| g["xp"][key].as_i64())
             .sum()
+    }
+    #[test]
+    fn task_grant_is_immutable_and_reversible() {
+        let store = Store::open(Path::new(":memory:")).unwrap();
+        let save = |task: &Value| {
+            store.save_room(
+                vec![task.clone()],
+                "小满".into(),
+                true,
+                30,
+                json!({"skills":[]}),
+            )
+        };
+        let mut t = json!({"id":"x","title":"拍日落","done":null,"plan":{"xp":{"life":30,"创造":20,"skill/photo":30}}});
+        save(&t).unwrap();
+        t["done"] = json!(DAY);
+        assert!(save(&t).unwrap());
+        t["plan"]["xp"]["life"] = json!(100);
+        assert!(!save(&t).unwrap());
+        assert_eq!(total(&store, "life"), 30);
+        assert_eq!(total(&store, "skill/photo"), 30);
+        t["done"] = Value::Null;
+        save(&t).unwrap();
+        assert_eq!(total(&store, "life"), 0);
+        assert_eq!(total(&store, "创造"), 0);
+        assert_eq!(total(&store, "skill/photo"), 0);
+        t["done"] = json!(DAY);
+        t["plan"]["xp"]["life"] = json!(-1);
+        assert!(save(&t).is_err());
+        assert!(store.snapshot().unwrap()["tasks"][0]["done"].is_null());
     }
     #[test]
     fn water_limits_retries_and_corrections() {

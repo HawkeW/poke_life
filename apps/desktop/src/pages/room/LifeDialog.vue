@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, nextTick } from 'vue'
+import TaskForm from './TaskForm.vue'
 import Growth from './Growth.vue'
 import { describeXP } from '@poke-life/game-core'
 import { X } from 'lucide-vue-next'
@@ -13,12 +14,13 @@ const dialog = ref<HTMLDialogElement>(),
 const editing = ref<Task>(),
   draft = ref('')
 const titles = {
-  task: '新的待办',
+  task: '新任务',
   settings: '小屋设置',
   journal: '日常记录',
   growth: '成长',
   graphics: '小屋暂时无法显示',
 }
+const revision = ref(0)
 const page = ref<keyof typeof titles>('task')
 const title = computed(() =>
   page.value === 'growth'
@@ -55,6 +57,7 @@ const days = computed(() => {
 })
 async function open(which: keyof typeof titles, task?: Task) {
   life.tick()
+  revision.value++
   page.value = which
   editing.value = task
   draft.value = which === 'settings' ? life.state.name : (task?.title ?? '')
@@ -63,19 +66,10 @@ async function open(which: keyof typeof titles, task?: Task) {
   input.value?.focus()
 }
 defineExpose({ open })
-function remove() {
-  if (editing.value) life.remove(editing.value)
-  dialog.value?.close()
-}
 function submit() {
   if (!draft.value.trim()) return
-  if (page.value === 'settings') {
-    life.state.name = draft.value.trim()
-    life.save()
-  } else {
-    life.edit(draft.value, editing.value)
-    if (!editing.value) emit('added')
-  }
+  life.state.name = draft.value.trim()
+  life.save()
   dialog.value?.close()
 }
 function outside(e: MouseEvent) {
@@ -87,7 +81,7 @@ function outside(e: MouseEvent) {
 <template>
   <dialog
     id="modal"
-    :class="{ wide: page === 'growth' || page === 'journal' }"
+    :class="{ wide: page === 'growth' || page === 'journal' || page === 'task' }"
     ref="dialog"
     @click.self="outside"
   >
@@ -97,23 +91,13 @@ function outside(e: MouseEvent) {
       </button>
     </div>
     <div id="body">
-      <form v-if="page === 'task'" @submit.prevent="submit">
-        <input
-          ref="input"
-          v-model="draft"
-          aria-label="待办内容"
-          placeholder="想做点什么？"
-          maxlength="48"
-          required
-          autofocus
-        />
-        <div class="row">
-          <button v-if="editing" id="delete" class="secondary danger" type="button" @click="remove">
-            删除
-          </button>
-          <button class="primary">{{ editing ? '保存' : '添加任务' }}</button>
-        </div>
-      </form>
+      <TaskForm
+        v-if="page === 'task'"
+        :key="revision"
+        :task="editing"
+        @close="dialog?.close()"
+        @added="emit('added')"
+      />
       <template v-else-if="page === 'settings'">
         <form @submit.prevent="submit">
           角色昵称
