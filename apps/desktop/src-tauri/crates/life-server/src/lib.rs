@@ -1,12 +1,10 @@
 mod db;
 mod management;
 mod tasks;
+mod updates;
 
 use axum::{
-    extract::{
-        ws::{Message, WebSocketUpgrade},
-        DefaultBodyLimit, State,
-    },
+    extract::{ws::WebSocketUpgrade, DefaultBodyLimit, State},
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -20,7 +18,6 @@ use std::{
         atomic::{AtomicUsize, Ordering},
         Arc, Mutex,
     },
-    time::Duration,
 };
 use tokio::sync::{broadcast, watch, Notify, Semaphore};
 
@@ -184,49 +181,20 @@ async fn listen(
     ws: WebSocketUpgrade,
 ) -> Result<Response> {
     let key = key(&headers)?;
-    let mut rx = app.wake.subscribe();
+    let rx = app.wake.subscribe();
     let auth = key.clone();
     let owner = app.run(move |db| db::authorize(db, &auth)).await?;
-    let mut stopping = app.stopping.subscribe();
+    let stopping = app.stopping.subscribe();
     app.sockets.active.fetch_add(1, Ordering::AcqRel);
     let guard = SocketGuard(app.sockets.clone());
-    Ok(ws.on_upgrade(move |mut socket| async move {
+    Ok(ws.on_upgrade(move |socket| async move {
         let _guard = guard;
-        if socket.send(Message::Text("ready".into())).await.is_err() {
-            return;
-        }
-        let mut heartbeat = tokio::time::interval(Duration::from_secs(30));
-        loop {
-            let message = tokio::select! {
-                biased;
-                _=async { let _ = stopping.wait_for(|value| *value).await; }=>{
-                    let _ = tokio::time::timeout(Duration::from_secs(1), async {
-                        socket.send(Message::Close(None)).await?;
-                        while let Some(message) = socket.recv().await {
-                            if matches!(message, Ok(Message::Close(_))) { break; }
-                        }
-                        Ok::<_, axum::Error>(())
-                    }).await;
-                    break;
-                },
-                request=socket.recv()=>match request {
-                    Some(Ok(Message::Pong(_) | Message::Ping(_)))=>continue,
-                    _=>break
-                },
-                _=heartbeat.tick()=>Message::Ping(Default::default()),
-                signal=rx.recv()=>match signal{
-                    Ok(id) if id!=owner=>continue,
-                    Err(broadcast::error::RecvError::Closed)=>break,
-                    _=>Message::Text("sync".into())
-                }
-            };
+        updates::run(socket, rx, &owner, stopping, || {
             let k = key.clone();
-            if app.run(move |db| db::authorize(db, &k)).await.is_err()
-                || socket.send(message).await.is_err()
-            {
-                break;
-            }
-        }
+            let app = app.clone();
+            async move { app.run(move |db| db::authorize(db, &k)).await.is_ok() }
+        })
+        .await;
     }))
 }
 
