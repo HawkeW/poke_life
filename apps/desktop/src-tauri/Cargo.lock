@@ -2061,7 +2061,7 @@ dependencies = [
 
 [[package]]
 name = "life-core"
-version = "0.4.3"
+version = "0.5.0"
 dependencies = [
  "chrono",
  "icu_normalizer",
@@ -2072,7 +2072,7 @@ dependencies = [
 
 [[package]]
 name = "life-server"
-version = "0.4.3"
+version = "0.5.0"
 dependencies = [
  "argon2",
  "axum",
@@ -2092,7 +2092,7 @@ dependencies = [
 
 [[package]]
 name = "life-store"
-version = "0.4.3"
+version = "0.5.0"
 dependencies = [
  "axum",
  "chrono",
@@ -2111,7 +2111,7 @@ dependencies = [
 
 [[package]]
 name = "life-sync"
-version = "0.4.3"
+version = "0.5.0"
 dependencies = [
  "life-core",
  "reqwest 0.12.28",
@@ -2757,7 +2757,7 @@ dependencies = [
 
 [[package]]
 name = "poke-life"
-version = "0.4.3"
+version = "0.5.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
