@@ -30,7 +30,7 @@ const setup =
         Storage.prototype.removeItem=function(k){if(window.fail&&'${mode}'==='remove'&&k==='poke-life/exercise-pending')throw Error('remove unavailable');return remove.call(this,k)};
       `,
       })
-      await page.goto('http://127.0.0.1:5188/')
+      await page.goto(process.env.EXERCISE_QA_URL || 'http://127.0.0.1:5188/')
       await page.click('#rest')
       const retry = page.getByRole('button', { name: '\u91cd\u8bd5\u6838\u5bf9\u65e7\u8bb0\u5f55' })
       await retry.waitFor()
@@ -38,7 +38,9 @@ const setup =
         await page.evaluate(() => localStorage.getItem('poke-life/exercise-pending') === window.original),
         true,
       )
-      await page.getByRole('button', { name: '\u5f00\u59cb\u8fd9\u4e00\u8f6e' }).click()
+      const start = page.getByRole('button', { name: '\u5f00\u59cb\u8fd9\u4e00\u8f6e' })
+      assert.equal(await start.isDisabled(), true)
+      await start.evaluate((el) => el.dispatchEvent(new MouseEvent('click', { bubbles: true })))
       assert.equal(await page.evaluate(() => window.begins), 0)
       await page.evaluate(() => {
         window.fail = false

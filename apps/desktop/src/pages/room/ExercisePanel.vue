@@ -43,6 +43,13 @@ let origin: ExerciseOrigin | undefined
 import * as native from '../../services/native'
 import { useLife } from '../../stores/life'
 import { ExerciseAudio } from './exerciseAudio'
+import {
+  exercisePlan,
+  exerciseDurations,
+  exerciseSpeeds,
+  type ExerciseDuration,
+  type ExerciseSpeed,
+} from './exercisePlan'
 import { exerciseAudioActive } from './useAudio'
 const rhythmAudio = new ExerciseAudio()
 function storedMute() {
@@ -59,6 +66,8 @@ const life = useLife(),
   config = shallowRef<ExerciseConfig>(exerciseConfig),
   page = ref(config.value.defaultPage),
   actionId = ref(config.value.defaultAction),
+  duration = ref<ExerciseDuration>(60),
+  speed = ref<ExerciseSpeed>(1),
   session = shallowRef<ExerciseSession>(),
   position = ref(0),
   status = ref('preview'),
@@ -82,7 +91,10 @@ watch(
   },
   { immediate: true },
 )
-const selected = computed(() => exerciseChart(config.value, actionId.value)),
+const selected = computed(() => {
+    const base = exerciseChart(config.value, actionId.value)
+    return { action: base.action, chart: exercisePlan(base.chart, duration.value, speed.value) }
+  }),
   layout = computed(() => config.value.pages.find((p) => p.id === page.value)?.layout ?? 'stage')
 const today = computed(() => life.state.tasks.filter((t) => t.exercise && t.done === life.day).length)
 const history = computed(() => exerciseHistory(life.state.tasks))
@@ -125,10 +137,14 @@ const impact = computed(() =>
   phase.value === 'play' && lastCue.value ? Math.exp(-(position.value - lastCue.value.at) / 130) : 0,
 )
 const breathAmount = computed(() =>
-  current.value.pose === 'inhale' ? poseSample.value.progress : 1 - poseSample.value.progress,
+  phase.value !== 'play'
+    ? 0
+    : current.value.pose === 'inhale'
+      ? poseSample.value.progress
+      : 1 - poseSample.value.progress,
 )
 const frame = computed(() => {
-  if (phase.value !== 'play') return 0
+  if (phase.value !== 'play') return selected.value.action.renderer === 'hands' ? 5 : 0
   if (selected.value.action.renderer === 'breath') return Math.min(5, Math.floor(breathAmount.value * 6))
   const elapsed = position.value - motion.value.at
   if (selected.value.action.renderer === 'feet') {
@@ -185,9 +201,39 @@ function choose(id: string) {
     message.value = '请先重试保存上一轮完整练习。'
     return
   }
+  if (!canPlan(config.value, id, duration.value, speed.value)) return
   reset()
   actionId.value = id
   preload()
+}
+const optionsLocked = computed(
+  () =>
+    busy.value ||
+    recoveryPending.value ||
+    draft.locked ||
+    status.value === 'running' ||
+    status.value === 'paused',
+)
+function canPlan(value: ExerciseConfig, id: string, seconds: ExerciseDuration, rate: ExerciseSpeed) {
+  try {
+    exercisePlan(exerciseChart(value, id).chart, seconds, rate)
+    return true
+  } catch {
+    message.value = '这个动作需要更长时长或更快节奏。'
+    return false
+  }
+}
+function selectDuration(value: ExerciseDuration) {
+  if (optionsLocked.value) return
+  if (!canPlan(config.value, actionId.value, value, speed.value)) return
+  reset()
+  duration.value = value
+}
+function selectSpeed(value: ExerciseSpeed) {
+  if (optionsLocked.value) return
+  if (!canPlan(config.value, actionId.value, duration.value, value)) return
+  reset()
+  speed.value = value
 }
 function preload() {
   void rhythmAudio.preload(selected.value.action).catch(() => {
@@ -450,8 +496,9 @@ function applyConfig(value: unknown) {
     message.value = '请先重试保存上一轮完整练习。'
     return false
   }
+  const parsed = exerciseConfigSchema.parse(value)
+  if (!canPlan(parsed, parsed.defaultAction, duration.value, speed.value)) return false
   return draft.change(() => {
-    const parsed = exerciseConfigSchema.parse(value)
     reset()
     config.value = parsed
     page.value = parsed.defaultPage
@@ -514,21 +561,48 @@ defineExpose({ open, applyConfig })
           :key="a.id"
           :aria-label="a.name"
           :aria-pressed="actionId === a.id"
-          :disabled="busy"
+          :disabled="busy || recoveryPending || draft.locked"
           :data-kind="a.renderer"
           @click="choose(a.id)"
         >
-          <component :is="icons[a.icon]" /><span v-if="status !== 'running'">{{
+          <component :is="icons[a.icon]" /><span>{{
             { feet: '抬脚', hands: '握拳', breath: '呼吸' }[a.renderer]
-          }}</span>
+          }}</span
+          ><Check v-if="actionId === a.id" class="exercise-selected" aria-hidden="true" />
         </button>
       </nav>
+      <div class="exercise-options">
+        <div role="group" aria-label="训练时长">
+          <button
+            v-for="value in exerciseDurations"
+            :key="value"
+            :aria-pressed="duration === value"
+            :disabled="optionsLocked"
+            @click="selectDuration(value)"
+          >
+            {{ value === 20 ? '20秒' : `${value / 60}分钟` }}
+          </button>
+        </div>
+        <div role="group" aria-label="训练速度">
+          <button
+            v-for="value in exerciseSpeeds"
+            :key="value"
+            :aria-pressed="speed === value"
+            :disabled="optionsLocked"
+            @click="selectSpeed(value)"
+          >
+            {{ value }}×
+          </button>
+        </div>
+      </div>
       <section
         class="exercise-stage"
         :data-renderer="selected.action.renderer"
         :data-lane="motion.lane"
         :data-elapsed="position"
         :data-impact="impact"
+        :data-phase="phase"
+        :data-bpm="selected.chart.bpm"
         :style="{ '--impact': impact, '--breath': breathAmount }"
       >
         <div class="exercise-companion" aria-label="小满陪练">
@@ -612,7 +686,9 @@ defineExpose({ open, applyConfig })
         <div class="exercise-time" :aria-label="phase === 'prepare' ? '预拍倒数' : '剩余秒数'">
           <b>{{ status === 'completed' ? '✓' : status === 'paused' ? 'Ⅱ' : countdown }}</b><span
             v-if="phase !== 'prepare'"
-            >/ {{ Math.round(total / 1000) }}</span
+            >{{
+              phase === 'finish' && status === 'running' ? '收尾' : `/ ${Math.round(total / 1000)}`
+            }}</span
           >
         </div>
       </section>
@@ -767,11 +843,46 @@ defineExpose({ open, applyConfig })
   width: auto !important;
 }
 .exercise-tabs button {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  justify-content: center;
+  position: relative;
   border: 2px solid #e7dabc;
   background: #f4edda;
   padding: 10px 12px;
   border-radius: 14px;
+  font-weight: 700;
+}
+.exercise-tabs .exercise-selected {
+  width: 12px;
+  height: 12px;
+  position: absolute;
+  right: 4px;
+  top: 4px;
+}
+.exercise-options {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.exercise-options > div {
+  display: flex;
+  gap: 4px;
+}
+.exercise-options button {
+  min-height: 36px;
+  border: 1px solid #e7dabc;
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-size: 13px;
+  background: #f4edda;
+}
+.exercise-options button[aria-pressed='true'] {
+  background: #dfebce;
+  border-color: #82a86b;
+  box-shadow: inset 0 0 0 1px #82a86b;
   font-weight: 700;
 }
 .exercise-tabs button[aria-pressed='true'] {

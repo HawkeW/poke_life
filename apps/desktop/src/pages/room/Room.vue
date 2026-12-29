@@ -206,7 +206,8 @@ function toggleUI() {
       <button id="drink" @click="act('drink')"><span v-html="cup"></span><b>喝水</b></button>
       <button id="write" @click="dialog?.open('task')"><span v-html="book"></span><b>记任务</b></button>
       <button id="rest" aria-label="打开运动与今日记录" @click="exercise?.open()">
-        <Footprints /><b
+        <span><Footprints /></span
+        ><b
           >运动 ·
           {{ life.state.tasks.filter((task) => task.exercise && task.done === life.day).length }} 次</b
         >

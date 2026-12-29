@@ -106,7 +106,41 @@ fs.mkdirSync('.local-tools/exercise-rhythm', { recursive: true })
       }
     })
     await p.goto(url)
+    await p.screenshot({ path: '.local-tools/exercise-rhythm/room-desktop.png' })
+    assert.equal(await p.locator('#rest > span > svg').count(), 1)
+    assert.equal(await p.locator('#rest > span').evaluate((e) => getComputedStyle(e).borderRadius), '50%')
     await p.click('#rest')
+    assert.equal(
+      await p.getByRole('button', { name: '1分钟', exact: true }).getAttribute('aria-pressed'),
+      'true',
+    )
+    assert.equal(
+      await p.getByRole('button', { name: '1×', exact: true }).getAttribute('aria-pressed'),
+      'true',
+    )
+    await p.getByRole('button', { name: '20秒', exact: true }).click()
+    const widths = await p
+      .locator('.exercise-tabs button')
+      .evaluateAll((buttons) => buttons.map((e) => e.getBoundingClientRect().width))
+    assert(Math.max(...widths) - Math.min(...widths) < 1)
+    assert.equal(
+      await p
+        .locator('.exercise-tabs button span')
+        .first()
+        .evaluate((e) => getComputedStyle(e).borderRadius),
+      '0px',
+    )
+    await p.screenshot({ path: '.local-tools/exercise-rhythm/options-desktop.png' })
+    for (const zoom of [0.8, 1.25, 1.5]) {
+      await p.evaluate((value) => {
+        document.documentElement.style.zoom = String(value)
+      }, zoom)
+      await p.screenshot({ path: `.local-tools/exercise-rhythm/desktop-zoom-${zoom}.png` })
+      assert(await p.locator('.exercise-panel').evaluate((e) => e.scrollWidth <= e.clientWidth + 1))
+    }
+    await p.evaluate(() => {
+      document.documentElement.style.zoom = ''
+    })
     const results = []
     for (const [label, name] of [
       ['坐姿勾脚尖', 'feet'],
@@ -114,6 +148,10 @@ fs.mkdirSync('.local-tools/exercise-rhythm', { recursive: true })
       ['呼吸放松', 'breath'],
     ]) {
       await p.getByRole('button', { name: label, exact: true }).click()
+      assert.equal(
+        await p.locator('.exercise-tabs button[aria-pressed="true"] .exercise-selected').count(),
+        1,
+      )
       await p.getByRole('button', { name: '开始这一轮', exact: true }).click()
       await p.waitForFunction(() => document.querySelector('.exercise-panel').dataset.status === 'running')
       const output = await p.evaluate(() => window.qaCapture(3600))
@@ -177,7 +215,7 @@ fs.mkdirSync('.local-tools/exercise-rhythm', { recursive: true })
         const onsets = window.qaOsc.filter((c) => c.at >= c.now - 0.015)
         const frames = window.qaFrames
         const errors = []
-        for (let at = 2500; at < 22500; at += 1250) {
+        for (let at = 2500; at < 17500; at += 1250) {
           const frame = frames.find((f) => f.elapsed >= at)
           if (frame) errors.push(frame.elapsed - at)
         }
