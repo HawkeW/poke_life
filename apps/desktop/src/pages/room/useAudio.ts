@@ -1,7 +1,7 @@
 import { onUnmounted, watch, ref } from 'vue'
 import { useLife } from '../../stores/life'
 export const exerciseAudioActive = ref(false)
-export function useAudio() {
+export function useAudio(background = true) {
   const life = useLife()
   let audio: AudioContext | undefined
   let music: GainNode | undefined
@@ -15,7 +15,10 @@ export function useAudio() {
     source.start()
   }
   watch(
-    () => (life.ready && life.state.sound && !exerciseAudioActive.value ? life.state.musicVolume / 100 : 0),
+    () =>
+      background && life.ready && life.state.sound && !exerciseAudioActive.value
+        ? life.state.musicVolume / 100
+        : 0,
     (level) => {
       if (!window.AudioContext) return
       if (level > 0 && !music) {
@@ -43,12 +46,13 @@ export function useAudio() {
     events.forEach((e) => document.removeEventListener(e, unlock))
     void audio?.close()
   })
-  return (freq = 560) => {
+  return (freq = 560, texture: OscillatorType = 'sine') => {
     if (!life.state.sound || !window.AudioContext) return
     audio ??= new AudioContext()
     const osc = audio.createOscillator(),
       gain = audio.createGain(),
       t = audio.currentTime
+    osc.type = texture
     osc.frequency.setValueAtTime(freq, t)
     osc.frequency.exponentialRampToValueAtTime(freq * 1.62, t + 0.12)
     gain.gain.setValueAtTime(0.0001, t)

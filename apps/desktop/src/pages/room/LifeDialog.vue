@@ -7,6 +7,7 @@ import BackupSettings from './BackupSettings.vue'
 import ExerciseReminderSetting from './ExerciseReminderSetting.vue'
 import MobileReminder from './MobileReminder.vue'
 import Growth from './Growth.vue'
+import { reducedFeedback, saveFeedbackPreference } from './feedbackPreferences'
 import { describeXP } from '@poke-life/game-core'
 import { X } from 'lucide-vue-next'
 import type { Task } from '@poke-life/contracts'
@@ -120,6 +121,10 @@ function outside(e: MouseEvent) {
           /><output id="volume" for="music">{{ life.state.musicVolume }}%</output></label
         >
         <SyncSettings />
+        <label class="row"
+          ><span>减弱奖励动态</span
+          ><input v-model="reducedFeedback" type="checkbox" @change="saveFeedbackPreference"
+        /></label>
         <BackupSettings />
         <ExerciseReminderSetting />
         <MobileReminder v-if="android" />

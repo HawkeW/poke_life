@@ -21,6 +21,8 @@ import { android, syncNow } from '../../services/native'
 import LifeDialog from './LifeDialog.vue'
 import QuestList from './QuestList.vue'
 import ExercisePanel from './ExercisePanel.vue'
+import RewardFeedback from './RewardFeedback.vue'
+import { reducedFeedback } from './feedbackPreferences'
 const exercise = ref<InstanceType<typeof ExercisePanel>>()
 import { startRoomLifecycle } from './lifecycle'
 
@@ -69,6 +71,13 @@ watch(
   (cups) => world?.grow(cups, goal),
 )
 watch(
+  () => life.reward,
+  (reward) => {
+    if (!reward || reducedFeedback.value || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    world?.show('yay', '又积累了一点成长！', reward.to > reward.from ? 2000 : 1000)
+  },
+)
+watch(
   () => life.now,
   (time) => world?.setTime(time),
 )
@@ -105,7 +114,6 @@ async function act(kind: Interaction | 'rest') {
     const cups = await life.water()
     if (cups === undefined) return
     world?.show('drink', cups === goal ? '八杯达成！' : '咕噜咕噜～')
-    pop(470)
   } else if (kind === 'travel') pop(330)
   else if (kind === 'sea') {
     pop()
@@ -120,10 +128,6 @@ async function act(kind: Interaction | 'rest') {
     world?.show('rest', '闭眼休息一会儿…', 15000)
     pop(270)
   } else world?.show('yay', '今天也一起加油吧！')
-}
-function celebrate(xp: number) {
-  pop(780)
-  world?.show('yay', '完成啦！ +' + xp + ' 经验')
 }
 function undo() {
   const action = life.undo
@@ -193,12 +197,7 @@ function toggleUI() {
         </button>
       </div>
     </header>
-    <QuestList
-      ref="quests"
-      @drink="act('drink')"
-      @edit="(task) => dialog?.open('task', task)"
-      @done="celebrate"
-    />
+    <QuestList ref="quests" @drink="act('drink')" @edit="(task) => dialog?.open('task', task)" />
     <div id="notice" :hidden="!life.notice" role="status">
       {{ life.notice }}<button v-if="life.undo" @click="undo">撤销</button>
     </div>
@@ -206,11 +205,7 @@ function toggleUI() {
       <button id="drink" @click="act('drink')"><span v-html="cup"></span><b>喝水</b></button>
       <button id="write" @click="dialog?.open('task')"><span v-html="book"></span><b>记任务</b></button>
       <button id="rest" aria-label="打开运动与今日记录" @click="exercise?.open()">
-        <span><Footprints /></span
-        ><b
-          >运动 ·
-          {{ life.state.tasks.filter((task) => task.exercise && task.done === life.day).length }} 次</b
-        >
+        <span><Footprints /></span><b>运动</b>
       </button>
     </nav>
     <div id="view">
@@ -249,5 +244,6 @@ function toggleUI() {
     </dialog>
     <LifeDialog ref="dialog" @added="quests?.reveal()" />
     <ExercisePanel ref="exercise" />
+    <RewardFeedback />
   </template>
 </template>

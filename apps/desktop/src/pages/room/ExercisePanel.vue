@@ -258,6 +258,10 @@ function preload() {
 }
 async function save() {
   if (busy.value || draft.busy) return
+  // Only the first live completion may celebrate. Recovery and retries only refresh records.
+  const live = !draft.pending && !recoveryPending.value
+  const before = life.checkpoint()
+  const cursor = before.grants?.at(-1)?.seq ?? 0
   if (!draft.pending) {
     const record = session.value?.completion()
     if (record && origin) draft.capture({ version: 2, record, origin })
@@ -271,6 +275,14 @@ async function save() {
       localStorage.removeItem('poke-life/exercise-pending')
     })
     await life.init()
+    if (live && session.value)
+      life.feedback(
+        before,
+        (life.state.grants ?? []).filter(
+          (g) => g.seq > cursor && g.source === 'exercise/' + session.value!.record.session,
+        ),
+        'exercise',
+      )
     message.value = '已记录'
   } catch {
     message.value = draft.pending

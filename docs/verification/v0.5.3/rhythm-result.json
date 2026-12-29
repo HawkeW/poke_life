@@ -1,0 +1,38 @@
+{
+  "results": [
+    {
+      "name": "feet",
+      "rms": 0.03114692752483371,
+      "peak": 0.23165403306484222,
+      "musicStarts": 2,
+      "cues": 16,
+      "minLookahead": 0.08000000000000007,
+      "visualGridErrorMaxMs": 20.066512471657916
+    },
+    {
+      "name": "hands",
+      "rms": 0.032796374794350984,
+      "peak": 0.21118959784507751,
+      "musicStarts": 2,
+      "cues": 16,
+      "minLookahead": 0.0799999999999983,
+      "visualGridErrorMaxMs": 18.505319727896676
+    },
+    {
+      "name": "breath",
+      "rms": 0.014455757196276044,
+      "peak": 0.11524523794651031,
+      "musicStarts": 1,
+      "cues": 6,
+      "minLookahead": 0.0799999999999983,
+      "visualGridErrorMaxMs": 17.430911564623784
+    }
+  ],
+  "completed": 3,
+  "reopen": 3,
+  "interruptedCount": 0,
+  "retryDuplicateCount": 0,
+  "mutePersisted": true,
+  "background": "injected visibilitychange only",
+  "errors": []
+}

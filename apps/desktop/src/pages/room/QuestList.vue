@@ -6,7 +6,7 @@ import type { Task } from '@poke-life/contracts'
 import { useLife } from '../../stores/life'
 const life = useLife(),
   folded = ref(matchMedia('(max-width: 719px), (max-height: 610px)').matches)
-const emit = defineEmits<{ edit: [task?: Task]; drink: []; done: [xp: number] }>()
+const emit = defineEmits<{ edit: [task?: Task]; drink: [] }>()
 const logging = ref<Task>()
 const minutes = ref(1)
 watch(
@@ -22,14 +22,11 @@ function toggle(task: Task) {
     return
   }
   life.toggle(task)
-  if (task.done) emit('done', task.plan?.xp.life ?? taskXP)
 }
 function log() {
   const t = logging.value
   if (!t?.plan || !Number.isInteger(minutes.value)) return
-  const wasDone = t.done
   life.toggle(t, minutes.value)
-  if (t.done && !wasDone) emit('done', t.plan.xp.life)
   logging.value = undefined
 }
 const list = ref<HTMLElement>()

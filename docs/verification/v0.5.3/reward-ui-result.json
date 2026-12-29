@@ -1,0 +1,20 @@
+[
+  {
+    "round": 1,
+    "reward": "人生 +5 · 健康 +5",
+    "errors": [],
+    "ledger": "real isolated Rust Store snapshots"
+  },
+  {
+    "round": 8,
+    "reward": "人生 +15 · 健康 +5",
+    "errors": [],
+    "ledger": "real isolated Rust Store snapshots"
+  },
+  {
+    "round": 9,
+    "reward": "人生 +0 · 健康 +0",
+    "errors": [],
+    "ledger": "real isolated Rust Store snapshots"
+  }
+]

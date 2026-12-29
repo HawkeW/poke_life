@@ -79,8 +79,11 @@ export function saveRoom({ cliRevision, library, tasks, name, sound, musicVolume
     sound,
     volume: musicVolume,
   }
-  const result = pending.then(() => invoke<void>('save_room', { update }))
-  pending = result.catch(() => {})
+  const result = pending.then(async () => grantSchema.array().parse(await invoke('save_room', { update })))
+  pending = result.then(
+    () => {},
+    () => {},
+  )
   return result
 }
 export const present = (grant: string, skip: boolean) => invoke<void>('present', { grant, skip })

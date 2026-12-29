@@ -47,7 +47,7 @@ pub(crate) fn save_room(
     app: AppHandle,
     store: State<Store>,
     update: RoomUpdate,
-) -> store::Result<()> {
+) -> store::Result<Vec<Value>> {
     let RoomUpdate {
         tasks,
         library,
@@ -61,12 +61,14 @@ pub(crate) fn save_room(
         .map(serde_json::to_value)
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
-    if store.save_room(tasks, name, sound, volume, library, revision)? {
+    let (completed, receipt) =
+        store.save_room_receipt(tasks, name, sound, volume, library, revision)?;
+    if completed {
         #[cfg(desktop)]
         let _ = app.emit_to("pet", "task-completed", ());
     }
     crate::sync::wake(&app);
-    Ok(())
+    Ok(receipt)
 }
 
 #[tauri::command]

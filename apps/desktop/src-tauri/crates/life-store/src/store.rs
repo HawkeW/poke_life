@@ -369,13 +369,34 @@ impl Store {
         library: Value,
         revision: u64,
     ) -> Result<bool> {
+        self.save_room_receipt(tasks, name, sound, volume, library, revision)
+            .map(|(completed, _)| completed)
+    }
+
+    /// Return only ledger rows written by this successful local transaction.
+    pub fn save_room_receipt(
+        &self,
+        tasks: Vec<Value>,
+        name: String,
+        sound: bool,
+        volume: u8,
+        library: Value,
+        revision: u64,
+    ) -> Result<(bool, Vec<Value>)> {
         let mut completed = false;
+        let mut receipt = Vec::new();
         self.update(|data, db| {
+            let cursor: i64 = db
+                .query_row("SELECT COALESCE(MAX(rowid),0) FROM grants", [], |r| {
+                    r.get(0)
+                })
+                .map_err(err)?;
             let day = Local::now().date_naive().to_string();
             if Self::revision(db)?.0 != revision {
                 return Err("STALE_ROOM".into());
             }
             completed = Self::write_tasks(data, db, &day, tasks, library)?;
+            receipt = crate::ledger::read(db, cursor)?;
             if data["name"] != name {
                 Self::append(db, &Uuid::new_v4().to_string(), &day, "name", &json!(name))?;
             }
@@ -388,7 +409,7 @@ impl Store {
             .map_err(err)?;
             Ok(())
         })?;
-        Ok(completed)
+        Ok((completed, receipt))
     }
 }
 
@@ -455,6 +476,22 @@ mod tests {
         assert!(!save(task.clone()));
         task["done"] = Value::Null;
         assert!(!save(task));
+    }
+
+    #[test]
+    fn local_room_receipt_excludes_history_retries_and_failed_transactions() {
+        let store = Store::open(Path::new(":memory:")).unwrap();
+        store.water("water", "2026-12-30", 1).unwrap();
+        let save = |tasks| {
+            store.save_room_receipt(tasks, "小满".into(), true, 30, json!({"skills":[]}), 0)
+        };
+        let task = json!({"id":"local","title":"读书","created":"2026-12-30","done":"2026-12-30"});
+        let (_, receipt) = save(vec![task.clone()]).unwrap();
+        assert_eq!(receipt.len(), 1);
+        assert_eq!(receipt[0]["source"], "task/2026-12-30/local");
+        assert!(save(vec![task.clone()]).unwrap().1.is_empty());
+        assert!(save(vec![task, json!({})]).is_err());
+        assert_eq!(store.grants(0).unwrap().len(), 2);
     }
 
     #[test]

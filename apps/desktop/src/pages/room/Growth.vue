@@ -11,9 +11,12 @@ import {
   Plus,
 } from 'lucide-vue-next'
 import { attributes, type Attribute } from '@poke-life/contracts'
-import { knownSkills, findSkill, progress, register } from '@poke-life/game-core'
+import { knownSkills, findSkill, progress, register, describeXP } from '@poke-life/game-core'
+import { todayGrowth, localTime } from './todayGrowth'
 import { useLife } from '../../stores/life'
 const life = useLife()
+const today = computed(() => todayGrowth(life.state, life.day))
+const signed = (value: number) => (value >= 0 ? '+' : '') + value
 const icons = [BriefcaseBusiness, Heart, BookOpen, Palette, MessageCircle, House]
 const fields = computed(() =>
   attributes.map((name, i) => ({
@@ -43,12 +46,32 @@ function submit() {
 </script>
 <template>
   <section class="growth">
+    <div class="today-heading">
+      <strong>今日成长</strong><time :datetime="life.day">{{ life.day }}</time>
+    </div>
     <div class="life">
       <strong><Star />人生 Lv.{{ life.stats.level }}</strong>
-      <span>今日 {{ life.stats.todayXP >= 0 ? '+' : '' }}{{ life.stats.todayXP }}</span>
-      <progress :value="life.stats.current" :max="life.stats.needed"></progress>
+      <span>今日净经验 {{ signed(life.stats.todayXP) }}</span>
+      <progress aria-label="人生升级进度" :value="life.stats.current" :max="life.stats.needed"></progress>
       <small>累计 {{ life.stats.xp }} 经验</small>
       <small>{{ life.stats.current }} / {{ life.stats.needed }}</small>
+    </div>
+    <div class="today-summary" aria-label="今日活动统计">
+      <span
+        >任务
+        <b>{{ life.tasks.filter((t) => t.done === life.day).length }} / {{ life.tasks.length }}</b></span
+      >
+      <span
+        >喝水 <b>{{ life.stats.cups }} 杯</b></span
+      >
+      <span
+        >运动
+        <b
+          >{{ today.exercise.count }} 次 · {{ Math.floor(today.exercise.duration / 60000) }}分{{
+            Math.round(today.exercise.duration / 1000) % 60
+          }}秒</b
+        ></span
+      >
     </div>
     <div class="fields">
       <button
@@ -58,11 +81,22 @@ function submit() {
         @click="filter = filter === f.name ? undefined : f.name"
       >
         <strong><component :is="f.icon" />{{ f.name }}</strong
-        ><b>Lv.{{ f.level }}</b>
-        <progress :value="f.current" :max="f.needed"></progress>
+        ><b>Lv.{{ f.level }} · {{ signed(today.fields[f.name] ?? 0) }}</b>
+        <progress :aria-label="f.name + '升级进度'" :value="f.current" :max="f.needed"></progress>
         <small>{{ f.current }} / {{ f.needed }}</small>
       </button>
     </div>
+    <section class="footprints" aria-label="今日足迹">
+      <h3>今日足迹 <small>实得经验 · 最新在前</small></h3>
+      <p v-if="!today.footprint.length">今天的故事还没开始。记下一件小事吧。</p>
+      <article v-for="entry in today.footprint" :key="entry.id">
+        <time>{{ localTime(entry.at) }}</time><strong>{{ entry.label }}</strong>
+        <small>{{ describeXP(entry.xp, life.library.skills) || '经验 +0' }}</small>
+      </article>
+      <p v-if="life.stats.cups > 8">
+        另有 {{ life.stats.cups - 8 }} 杯已记录 · 实得经验 +0（原记录未保存逐杯时间）
+      </p>
+    </section>
     <div class="row">
       <button @click="filter = undefined">{{ filter ?? '全部' }}技能 · {{ visible.length }}</button>
       <button class="link" @click="adding = !adding">
@@ -106,6 +140,65 @@ function submit() {
   </section>
 </template>
 <style scoped>
+.growth {
+  font-family: ui-monospace, 'Microsoft YaHei', monospace;
+}
+.today-heading,
+.today-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 8px 0 14px;
+}
+.today-heading {
+  color: #456745;
+}
+.today-heading time {
+  font-size: 13px;
+}
+.today-summary {
+  padding: 12px;
+  border: 2px solid #b4bf8e;
+  box-shadow: 3px 3px 0 #d6d4b5;
+  background: #f5f0d9;
+  font-size: 12px;
+}
+.today-summary span {
+  display: grid;
+  gap: 5px;
+}
+.footprints {
+  margin: 20px 0;
+  padding: 12px;
+  border: 2px solid #b4bf8e;
+  background: #faf4df;
+  box-shadow: 4px 4px 0 #d6d4b5;
+}
+.footprints h3 {
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+.footprints article {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 5px 8px;
+  padding: 10px 0;
+  border-top: 1px dashed #c9bb94;
+  font-size: 13px;
+}
+.footprints article small {
+  grid-column: 2;
+  overflow-wrap: anywhere;
+}
+.footprints time {
+  font-size: 11px;
+  color: #887657;
+}
+.footprints p {
+  font-size: 12px;
+  line-height: 1.7;
+}
 .life,
 .fields button,
 .skill {
@@ -119,7 +212,7 @@ function submit() {
 .life,
 .fields button,
 form {
-  border-radius: 16px;
+  border-radius: 2px;
   padding: 12px 14px;
   background: #f5efd9;
 }
@@ -132,6 +225,15 @@ form {
   grid-template-columns: 1fr 1fr;
   gap: 8px;
   margin-top: 10px;
+}
+.fields button {
+  grid-template-columns: 1fr;
+}
+.fields button strong {
+  white-space: nowrap;
+}
+.fields button b {
+  font-size: 12px;
 }
 strong {
   display: flex;

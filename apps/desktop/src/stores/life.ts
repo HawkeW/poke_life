@@ -10,16 +10,30 @@ import {
   recordProgress,
   startDay,
   toggleTask,
-  knownSkills,
 } from '@poke-life/game-core'
 import type { Task, Template } from '@poke-life/contracts'
 import * as native from '../services/native'
+import { rewardFeedback, type RewardFeedback, type RewardKind } from './rewardFeedback'
+import type { Snapshot, Grant } from '@poke-life/contracts'
 
 export const useLife = defineStore('life', () => {
   const state = ref(newLife()),
     ready = ref(false),
     now = ref(new Date())
   const day = computed(() => dateKey(now.value))
+  const reward = ref<RewardFeedback & { id: number }>()
+  let rewardId = 0
+  let remoteRevision = 0
+  const played = new Set<string>()
+  function feedback(before: Snapshot, entries: Grant[], kind: RewardKind) {
+    const fresh = entries.filter((g) => !played.has(g.event + '/' + g.source))
+    for (const g of fresh) played.add(g.event + '/' + g.source)
+    const result = rewardFeedback(before, state.value, fresh, kind)
+    if (result && !document.hidden) reward.value = { ...result, id: ++rewardId }
+  }
+  function checkpoint(): Snapshot {
+    return JSON.parse(JSON.stringify(state.value))
+  }
   const stats = computed(() => summary(state.value, day.value))
   const library = computed(() => state.value.library!)
   const tasks = computed(() =>
@@ -72,7 +86,6 @@ export const useLife = defineStore('life', () => {
           state.value.souvenir = (snapshot ?? (await readCurrentLife())).souvenir
         }
         const previous = stats.value.level
-        const before = knownSkills(library.value.skills, stats.value.totals)
         if (snapshot && (snapshot.cliRevision ?? 0) > (state.value.cliRevision ?? 0)) {
           // Keep open task editors attached to the same reactive objects.
           const existing = new Map(state.value.tasks.map((t) => [t.id, t]))
@@ -95,14 +108,6 @@ export const useLife = defineStore('life', () => {
             notify('进度和奖励已更正，可在日常记录查看关联流水')
           return
         }
-        const messages: string[] = []
-        if (stats.value.level > previous) messages.push('人生升级 Lv.' + stats.value.level)
-        for (const item of knownSkills(library.value.skills, stats.value.totals)) {
-          const old = before.find((s) => s.id === item.id)
-          if (!old) messages.push('发现新技能 · ' + item.name)
-          else if (item.level > old.level) messages.push(item.name + ' 升至 Lv.' + item.level)
-        }
-        if (messages.length) notify(messages.join('　'), undo.value)
       })
       .catch(() => notify('成长记录读取失败，请重开小屋'))
     return updates
@@ -115,14 +120,17 @@ export const useLife = defineStore('life', () => {
     if (ready.value) void syncGrants()
   })
   const remoteSubscription = native.onWaterSynced(() => {
+    remoteRevision++
     externalRevision++
     if (ready.value) void syncGrants(false, true)
   })
   const remoteTasks = native.onTasksSynced(() => {
+    remoteRevision++
     externalRevision++
     if (ready.value) void syncGrants(true, true)
   })
   const taskSubscription = native.onTasksChanged((revision) => {
+    remoteRevision++
     externalRevision++
     if (ready.value && revision > (state.value.cliRevision ?? 0)) void syncGrants(true)
   })
@@ -148,7 +156,10 @@ export const useLife = defineStore('life', () => {
     if (!ready.value) return
     return native
       .saveRoom(state.value)
-      .then(() => syncGrants())
+      .then(async (receipt) => {
+        await syncGrants()
+        return receipt
+      })
       .catch(async (error) => {
         if (error === 'STALE_ROOM') {
           await syncGrants(true)
@@ -160,8 +171,15 @@ export const useLife = defineStore('life', () => {
     tick()
     const key = day.value
     try {
+      const before = checkpoint()
       const id = crypto.randomUUID()
       const cups = await native.drink(key, 1, id)
+      await syncGrants()
+      feedback(
+        before,
+        (state.value.grants ?? []).filter((g) => g.event === id),
+        'water',
+      )
       notify(
         '第 ' +
           cups +
@@ -187,11 +205,21 @@ export const useLife = defineStore('life', () => {
     assign(state.value, day.value, input, remember)
     save()
   }
-  function toggle(task: Task, amount?: number) {
+  async function toggle(task: Task, amount?: number) {
     tick()
+    const before = checkpoint(),
+      revision = remoteRevision
+    const wasDone = task.done
     if (task.plan) recordProgress(task, day.value, amount ?? (task.done ? -1 : 1))
     else toggleTask(state.value, day.value, task.id)
-    save()
+    const saved = await save()
+    if (saved && !wasDone && task.done && revision === remoteRevision) {
+      feedback(
+        before,
+        saved.filter((g) => g.source === `task/${task.done}/${task.id}`),
+        'task',
+      )
+    }
   }
   function remove(task: Task) {
     task.deleted = true
@@ -203,6 +231,9 @@ export const useLife = defineStore('life', () => {
   }
   return {
     state,
+    reward,
+    checkpoint,
+    feedback,
     library,
     ready,
     now,

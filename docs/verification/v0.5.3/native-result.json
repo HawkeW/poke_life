@@ -1,0 +1,255 @@
+{
+  "identifier": "com.hawkew.pokelife.qa05348e77a08",
+  "realNativeStore": true,
+  "water": [
+    1,
+    8,
+    9,
+    10
+  ],
+  "levelSkip": true,
+  "attributeAndSkillUpgrade": true,
+  "reducedPreferencePersisted": true,
+  "reloadDoesNotReplay": true,
+  "interruptionDoesNotReward": true,
+  "narrowOverflow": false,
+  "exercise": "complete 20 seconds, actual +5 life/+5 health",
+  "errors": [],
+  "snapshot": {
+    "cliRevision": 1,
+    "days": {
+      "2026-12-30": {
+        "cups": 10
+      }
+    },
+    "grants": [
+      {
+        "at": "2026-12-30T06:41:34.931140400+08:00",
+        "day": "2026-12-30",
+        "event": "42c39115-b3ca-4f36-8b94-0621c4bdcf74",
+        "label": "喝水",
+        "reverses": null,
+        "rule": "water/1",
+        "seq": 1,
+        "source": "water/2026-12-30/1",
+        "xp": {
+          "life": 5,
+          "健康": 5
+        }
+      },
+      {
+        "at": "2026-12-30T06:41:36.360364300+08:00",
+        "day": "2026-12-30",
+        "event": "2c4611d6-afc1-4d33-8ec1-65635eec401c",
+        "label": "喝水",
+        "reverses": null,
+        "rule": "water/1",
+        "seq": 2,
+        "source": "water/2026-12-30/2",
+        "xp": {
+          "life": 5,
+          "健康": 5
+        }
+      },
+      {
+        "at": "2026-12-30T06:41:37.826287300+08:00",
+        "day": "2026-12-30",
+        "event": "c9b97e33-fad3-46bf-8fe5-ebe1824066bf",
+        "label": "喝水",
+        "reverses": null,
+        "rule": "water/1",
+        "seq": 3,
+        "source": "water/2026-12-30/3",
+        "xp": {
+          "life": 5,
+          "健康": 5
+        }
+      },
+      {
+        "at": "2026-12-30T06:41:39.286096100+08:00",
+        "day": "2026-12-30",
+        "event": "5776e0ae-06ad-49c7-b93a-3602f0e6012d",
+        "label": "喝水",
+        "reverses": null,
+        "rule": "water/1",
+        "seq": 4,
+        "source": "water/2026-12-30/4",
+        "xp": {
+          "life": 5,
+          "健康": 5
+        }
+      },
+      {
+        "at": "2026-12-30T06:41:40.742079+08:00",
+        "day": "2026-12-30",
+        "event": "c54340a8-ed90-43c8-89dc-6c43c622bd6b",
+        "label": "喝水",
+        "reverses": null,
+        "rule": "water/1",
+        "seq": 5,
+        "source": "water/2026-12-30/5",
+        "xp": {
+          "life": 5,
+          "健康": 5
+        }
+      },
+      {
+        "at": "2026-12-30T06:41:42.199930100+08:00",
+        "day": "2026-12-30",
+        "event": "836f89b4-3228-4ce8-b3de-282567b156b1",
+        "label": "喝水",
+        "reverses": null,
+        "rule": "water/1",
+        "seq": 6,
+        "source": "water/2026-12-30/6",
+        "xp": {
+          "life": 5,
+          "健康": 5
+        }
+      },
+      {
+        "at": "2026-12-30T06:41:43.684850500+08:00",
+        "day": "2026-12-30",
+        "event": "9c33f158-47ba-4bf7-8350-706b913eb520",
+        "label": "喝水",
+        "reverses": null,
+        "rule": "water/1",
+        "seq": 7,
+        "source": "water/2026-12-30/7",
+        "xp": {
+          "life": 5,
+          "健康": 5
+        }
+      },
+      {
+        "at": "2026-12-30T06:41:45.145753200+08:00",
+        "day": "2026-12-30",
+        "event": "8cf7787d-d39f-4904-a45f-742d0fa74201",
+        "label": "喝水 · 八杯达标",
+        "reverses": null,
+        "rule": "water/1",
+        "seq": 8,
+        "source": "water/2026-12-30/8",
+        "xp": {
+          "life": 15,
+          "健康": 5
+        }
+      },
+      {
+        "at": "2026-12-30T06:41:47.743517700+08:00",
+        "day": "2026-12-30",
+        "event": "1820c036-a440-4857-854d-3e89e3e9fe0c",
+        "label": "隔离验证 · 成长任务",
+        "reverses": null,
+        "rule": "task/1",
+        "seq": 9,
+        "source": "task/2026-12-30/f0006cff-a32d-4f92-8371-65abe0e4e36e",
+        "xp": {
+          "life": 100,
+          "skill/7a77ea96-88f8-4894-b8f7-ba5e9d16bcd2": 50,
+          "创造": 80
+        }
+      },
+      {
+        "at": "2026-12-30T06:42:10.545614400+08:00",
+        "day": "2026-12-30",
+        "event": "fe5009bd-a174-4ca0-89e4-f3ac55d8795b",
+        "label": "陪练 · 坐姿勾脚尖",
+        "reverses": null,
+        "rule": "task/1",
+        "seq": 10,
+        "source": "task/2026-12-30/exercise/668143db-7c37-4d3e-9c52-fdc4f48025eb",
+        "xp": {
+          "life": 0
+        }
+      },
+      {
+        "at": "2026-12-30T06:42:10.548609600+08:00",
+        "day": "2026-12-30",
+        "event": "32dca24c-7cc3-4b8a-9366-de07fb71de0e",
+        "label": "运动 · 坐姿勾脚尖",
+        "reverses": null,
+        "rule": "exercise/1",
+        "seq": 11,
+        "source": "exercise/668143db-7c37-4d3e-9c52-fdc4f48025eb",
+        "xp": {
+          "life": 5,
+          "健康": 5
+        }
+      }
+    ],
+    "library": {
+      "skills": [
+        {
+          "fields": [
+            "创造"
+          ],
+          "id": "7a77ea96-88f8-4894-b8f7-ba5e9d16bcd2",
+          "name": "像素绘画"
+        }
+      ]
+    },
+    "musicVolume": 0,
+    "name": "小满",
+    "sound": false,
+    "souvenir": {
+      "grant": "8cf7787d-d39f-4904-a45f-742d0fa74201",
+      "item": {
+        "id": "a0858708-8592-4b65-8dfc-4c269e66ac5a",
+        "kind": "water-drop",
+        "position": "office/desk"
+      },
+      "memory": {
+        "day": "2026-12-30",
+        "id": "d09db1da-753e-41d7-bfe4-2ae29d0661cd"
+      },
+      "rule": "first-eight/1",
+      "status": "pending"
+    },
+    "started": "2026-12-30",
+    "tasks": [
+      {
+        "created": "2026-12-30",
+        "done": "2026-12-30",
+        "id": "f0006cff-a32d-4f92-8371-65abe0e4e36e",
+        "plan": {
+          "mode": "check",
+          "target": 1,
+          "value": 1,
+          "xp": {
+            "life": 100,
+            "skill/7a77ea96-88f8-4894-b8f7-ba5e9d16bcd2": 50,
+            "创造": 80
+          }
+        },
+        "title": "隔离验证 · 成长任务"
+      },
+      {
+        "created": "2026-12-30",
+        "done": "2026-12-30",
+        "exercise": {
+          "action": "toe-taps",
+          "day": "2026-12-30",
+          "duration": 20000,
+          "label": "坐姿勾脚尖",
+          "session": "668143db-7c37-4d3e-9c52-fdc4f48025eb"
+        },
+        "exerciseLocal": true,
+        "exerciseReward": {
+          "at": "2026-12-29T22:42:10.545507200Z",
+          "version": 1
+        },
+        "id": "exercise/668143db-7c37-4d3e-9c52-fdc4f48025eb",
+        "plan": {
+          "mode": "check",
+          "target": 1,
+          "value": 1,
+          "xp": {
+            "life": 0
+          }
+        },
+        "title": "陪练 · 坐姿勾脚尖"
+      }
+    ]
+  }
+}

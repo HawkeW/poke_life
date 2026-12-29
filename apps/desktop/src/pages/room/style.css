@@ -789,7 +789,7 @@ dialog .link {
   }
   #notice {
     top: auto;
-    bottom: 13%;
+    bottom: calc(174px + env(safe-area-inset-bottom));
     font-size: 13px;
     width: max-content;
   }

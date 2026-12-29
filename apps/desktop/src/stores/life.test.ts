@@ -13,10 +13,52 @@ vi.mock('../services/native', () => ({
   readLife: vi.fn(),
   readGrants: vi.fn(async () => []),
   saveRoom: vi.fn(),
+  drink: vi.fn(),
 }))
 afterEach(() => {
   vi.resetAllMocks()
   vi.unstubAllGlobals()
+})
+
+test('only a successful local transaction receipt celebrates, never a failed save or remote ledger row', async () => {
+  vi.stubGlobal('window', { clearTimeout: () => {}, setTimeout: () => 1 })
+  vi.stubGlobal('document', { hidden: false })
+  setActivePinia(createPinia())
+  const state = newLife(),
+    day = state.started
+  state.library = { skills: [] }
+  state.tasks = [{ id: 'a', title: '读书', created: day, done: null }]
+  vi.mocked(native.readLife).mockResolvedValue(state)
+  const life = useLife()
+  await life.init()
+  const task = life.tasks[0]
+  vi.mocked(native.saveRoom).mockRejectedValueOnce('FAILED')
+  await life.toggle(task)
+  expect(life.reward).toBeUndefined()
+  task.done = null
+  const grant = {
+    seq: 1,
+    event: 'local',
+    source: `task/${day}/a`,
+    day,
+    at: day,
+    label: '读书',
+    rule: 'task/1',
+    reverses: null,
+    xp: { life: 15 },
+  }
+  vi.mocked(native.readGrants).mockResolvedValueOnce([grant])
+  vi.mocked(native.saveRoom).mockResolvedValueOnce([])
+  await life.toggle(task)
+  expect(life.reward).toBeUndefined() // A row from another writer is not this save's receipt.
+  task.done = null
+  vi.mocked(native.saveRoom).mockResolvedValueOnce([grant])
+  await life.toggle(task)
+  expect(life.reward?.xp.life).toBe(15)
+  const id = life.reward?.id
+  life.feedback(life.checkpoint(), [grant], 'task')
+  expect(life.reward?.id).toBe(id)
+  life.$dispose()
 })
 test('CLI updates the live room and a stale edit is recovered without overwriting a remote task', async () => {
   vi.stubGlobal('window', { clearTimeout: () => {}, setTimeout: () => 1 })
