@@ -58,7 +58,14 @@ fn legacy(db: &Connection, slot: &str, day: &str, label: &str, xp: Value) -> Res
     grant(db, &id, slot, label, "v0.2", &xp)
 }
 
-fn grant(db: &Connection, id: &str, slot: &str, label: &str, rule: &str, xp: &Value) -> Result<()> {
+pub(crate) fn grant(
+    db: &Connection,
+    id: &str,
+    slot: &str,
+    label: &str,
+    rule: &str,
+    xp: &Value,
+) -> Result<()> {
     db.execute("INSERT INTO grants SELECT id,?2,local_day,occurred_at,?3,?4,?5,NULL FROM events WHERE id=?1",
         params![id,slot,label,rule,xp.to_string()]).map_err(err)?;
     Ok(())

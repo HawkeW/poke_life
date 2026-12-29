@@ -60,6 +60,10 @@ export const taskSchema = z.looseObject({
     .optional(),
   deleted: z.boolean().optional(),
   exercise: z.lazy(() => exerciseRecordSchema).optional(),
+  exerciseLocal: z.boolean().optional(),
+  exerciseReward: z
+    .strictObject({ version: z.literal(1), at: z.iso.datetime({ offset: true }) })
+    .optional(),
 })
 export const revisionSchema = z.number().int().nonnegative()
 export const snapshotSchema = z.object({

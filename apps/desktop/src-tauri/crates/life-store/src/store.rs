@@ -126,6 +126,7 @@ impl Store {
             .map_err(err)?;
         let mut data = Self::read(&tx)?;
         apply(&mut data, &tx)?;
+        crate::exercise_rewards::reconcile(&tx, &data)?;
         tx.execute(
             "UPDATE snapshot SET body=?1 WHERE singleton=1 AND body<>?1",
             [data.to_string()],
@@ -239,6 +240,31 @@ impl Store {
         library: Value,
     ) -> Result<bool> {
         let mut completed = false;
+        // Complete exercise history and native reward provenance are immutable.
+        // Older UI snapshots may omit additive metadata or hidden records.
+        for old in data["tasks"]
+            .as_array()
+            .ok_or("无效任务列表")?
+            .iter()
+            .filter(|t| t.get("exercise").is_some())
+        {
+            if let Some(task) = tasks.iter_mut().find(|t| t["id"] == old["id"]) {
+                if task["exercise"] != old["exercise"]
+                    || task["done"] != old["done"]
+                    || task["plan"] != old["plan"]
+                    || task["deleted"] != old["deleted"]
+                {
+                    return Err("完整运动记录不可改写".into());
+                }
+                for field in ["exerciseReward", "exerciseLocal"] {
+                    if let Some(value) = old.get(field) {
+                        task[field] = value.clone();
+                    }
+                }
+            } else {
+                tasks.push(old.clone());
+            }
+        }
         task_sync::queue(db, data, day, &mut tasks, &library)?;
         let old = data["tasks"].as_array().ok_or("存档缺少任务列表")?;
         let previous: std::collections::HashMap<_, _> = old

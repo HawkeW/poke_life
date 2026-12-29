@@ -43,6 +43,7 @@ let origin: ExerciseOrigin | undefined
 import * as native from '../../services/native'
 import { useLife } from '../../stores/life'
 import { ExerciseAudio } from './exerciseAudio'
+import { exerciseReward } from '@poke-life/game-core'
 import {
   exercisePlan,
   exerciseDurations,
@@ -98,6 +99,17 @@ const selected = computed(() => {
   layout = computed(() => config.value.pages.find((p) => p.id === page.value)?.layout ?? 'stage')
 const today = computed(() => life.state.tasks.filter((t) => t.exercise && t.done === life.day).length)
 const history = computed(() => exerciseHistory(life.state.tasks))
+const completionReward = computed(() =>
+  exerciseReward(life.state.grants ?? [], session.value ? [session.value.record.session] : []),
+)
+function historyReward(day: string, action: string) {
+  return exerciseReward(
+    life.state.grants ?? [],
+    life.state.tasks.flatMap((task) =>
+      task.exercise?.day === day && task.exercise.action === action ? [task.exercise.session] : [],
+    ),
+  )
+}
 const todayDuration = computed(() => history.value.find((day) => day.day === life.day)?.duration ?? 0)
 function durationLabel(ms: number) {
   const seconds = Math.round(ms / 1000)
@@ -541,6 +553,10 @@ defineExpose({ open, applyConfig })
           <component :is="icons[config.actions.find((a) => a.id === action.id)?.icon ?? 'feet']" />
           <b>{{ action.label }}</b><span>{{ action.count }} 次</span
           ><time>{{ durationLabel(action.duration) }}</time>
+          <small class="history-reward"
+            >人生 {{ historyReward(day.day, action.id).life }} · 健康
+            {{ historyReward(day.day, action.id).health }}</small
+          >
         </div>
       </article>
     </section>
@@ -697,6 +713,12 @@ defineExpose({ open, applyConfig })
         <div>
           <b>本次 {{ durationLabel(session?.completion()?.duration ?? total) }}</b
           ><span>{{ draft.pending || busy ? '待保存' : message === '已记录' ? '已记录' : '' }}</span>
+          <span
+            v-if="!draft.pending && !busy && message === '已记录'"
+            class="exercise-reward"
+            aria-label="本次运动经验"
+            >人生 +{{ completionReward.life }} · 健康 +{{ completionReward.health }}</span
+          >
         </div>
         <button class="secondary" aria-label="查看本次和今日记录" @click="showHistory">
           <History />{{ today }} 次 · {{ durationLabel(todayDuration) }}
@@ -1275,6 +1297,14 @@ defineExpose({ open, applyConfig })
 }
 .history-action time {
   font-variant-numeric: tabular-nums;
+}
+.history-action {
+  flex-wrap: wrap;
+}
+.history-reward {
+  flex-basis: 100%;
+  padding-left: 34px;
+  color: #7d8464;
 }
 .history-empty {
   display: grid;

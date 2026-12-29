@@ -80,3 +80,4 @@ export function describeXP(xp: Record<string, number>, skills: Skill[]) {
     .join(' · ')
 }
 export * from './tasks'
+export * from './exercise-reward'

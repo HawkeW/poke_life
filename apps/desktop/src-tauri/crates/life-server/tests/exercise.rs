@@ -6,7 +6,7 @@ fn persist(store: &Store, value: ExerciseRecord) {
     store.record_exercise(value, origin).unwrap();
 }
 #[tokio::test]
-async fn exercise_records_survive_reopen_lost_response_and_two_devices_without_rewards() {
+async fn exercise_records_survive_reopen_lost_response_and_two_devices_with_rewards() {
     let dir = tempfile::tempdir().unwrap();
     let db = dir.path().join("server.db");
     let pass = Uuid::new_v4().to_string();
@@ -92,7 +92,7 @@ async fn exercise_records_survive_reopen_lost_response_and_two_devices_without_r
             .iter()
             .filter_map(|g| g["xp"]["life"].as_i64())
             .sum();
-        assert_eq!(xp, if std::ptr::eq(store, &a) { 5 } else { 0 });
+        assert_eq!(xp, if std::ptr::eq(store, &a) { 15 } else { 5 });
     }
     assert_eq!(a.snapshot().unwrap()["days"], original["days"]);
     assert_eq!(a.task_pending().unwrap(), 0);
