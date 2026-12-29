@@ -2,12 +2,13 @@
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { Cloud, CloudOff } from 'lucide-vue-next'
 import type { SyncStatus } from '@poke-life/contracts'
+import { clientConfig } from '../../config'
 import { syncStatus, syncLogin, syncCode, syncLogout, syncNow, syncRegister } from '../../services/native'
 import { pairingImage, scanPairingImage } from '../../services/pairing'
 import DeviceSettings from './DeviceSettings.vue'
 
 const status = ref<SyncStatus>()
-const server = ref(''),
+const server = ref(clientConfig.defaultSyncServer),
   name = ref(''),
   password = ref(''),
   code = ref(''),
@@ -76,6 +77,7 @@ async function scan(event: Event) {
 async function refresh() {
   try {
     const s = await syncStatus()
+    // A bound save wins; an unbound status preserves the default or the user's edits.
     if (s.server) {
       server.value = s.server
       name.value = s.username

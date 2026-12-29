@@ -1,0 +1,8 @@
+[Unit]
+Description=Poke Life online SQLite backup
+After=poke-life-sync.service
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/bin/python3.11 /opt/poke-life/backup.py

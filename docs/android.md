@@ -6,6 +6,11 @@
 
 ## 构建
 
+Android 与桌面端共用 [`apps/desktop/src/config.ts`](../apps/desktop/src/config.ts) 的
+`defaultSyncServer`，目前预填 `https://notes.oncew.com/poke-life`。未绑定存档可在设置中
+修改，已有绑定的服务地址优先；不会自动登录。修改默认值需重新构建并安装 APK，
+旧 APK 不会自动更新该值，也可在尚未绑定时手动填写。详见[连接设备](sync.md#连接设备)。
+
 沿用[桌面工程](../apps/desktop/README.md)的 Node、pnpm 和 Rust 环境。另备 JDK 17、Android SDK Platform 36 和 37、Build Tools 37.0.0、Platform Tools 和 NDK 28.2.13676358。设置 JAVA_HOME、ANDROID_HOME、NDK_HOME，最后一个指向 NDK 的具体版本目录。把 platform-tools 加到 PATH。
 
 在仓库根目录执行以下命令。首次构建需联网下载 Gradle 和 Maven 依赖。
