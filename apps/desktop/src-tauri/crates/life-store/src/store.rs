@@ -12,6 +12,8 @@ pub(crate) fn err(e: rusqlite::Error) -> String {
 }
 
 mod backup;
+mod exercise;
+pub use exercise::ExerciseRecord;
 mod sync;
 mod task_sync;
 impl Store {

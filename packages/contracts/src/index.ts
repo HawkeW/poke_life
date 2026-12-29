@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { exerciseRecordSchema } from './exercise'
+export * from './exercise'
 export const attributes = ['工作', '健康', '学识', '创造', '社交', '生活'] as const
 export type Attribute = (typeof attributes)[number]
 export const skillSchema = z.object({
@@ -57,6 +59,7 @@ export const taskSchema = z.looseObject({
     })
     .optional(),
   deleted: z.boolean().optional(),
+  exercise: z.lazy(() => exerciseRecordSchema).optional(),
 })
 export const revisionSchema = z.number().int().nonnegative()
 export const snapshotSchema = z.object({

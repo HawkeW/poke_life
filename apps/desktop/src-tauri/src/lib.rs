@@ -1,5 +1,6 @@
 mod backups;
 mod commands;
+mod exercise;
 #[cfg(desktop)]
 mod scheduler;
 mod sync;
@@ -24,6 +25,10 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
             sync::sync_status,
+            exercise::exercise_complete,
+            exercise::exercise_preferences,
+            exercise::exercise_consume_open,
+            exercise::exercise_rest,
             sync::sync_register,
             sync::sync_devices,
             sync::sync_invite,
@@ -49,6 +54,11 @@ pub fn run() {
             windows::restore(app)
         }))
         .invoke_handler(tauri::generate_handler![
+            exercise::exercise_open,
+            exercise::exercise_complete,
+            exercise::exercise_preferences,
+            exercise::exercise_consume_open,
+            exercise::exercise_rest,
             sync::sync_status,
             sync::sync_register,
             sync::sync_devices,

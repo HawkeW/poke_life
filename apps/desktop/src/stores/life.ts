@@ -22,7 +22,9 @@ export const useLife = defineStore('life', () => {
   const day = computed(() => dateKey(now.value))
   const stats = computed(() => summary(state.value, day.value))
   const library = computed(() => state.value.library!)
-  const tasks = computed(() => [...stats.value.visible].sort((a, b) => Number(!!a.done) - Number(!!b.done)))
+  const tasks = computed(() =>
+    [...stats.value.visible].filter((t) => !t.exercise).sort((a, b) => Number(!!a.done) - Number(!!b.done)),
+  )
   const notice = ref(''),
     undo = ref<(() => void) | null>(null)
   let timer: number

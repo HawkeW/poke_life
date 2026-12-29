@@ -32,9 +32,9 @@ pub fn install(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     let breaks = CheckMenuItem::with_id(
         app,
         "breaks",
-        "每 45 分钟提醒小憩",
+        "每 45 分钟邀请动一动",
         true,
-        app.state::<Store>().device(Reminder::Rest.key())? == Some(json!(true)),
+        app.state::<Store>().device(Reminder::Rest.key())? != Some(json!(false)),
         None::<&str>,
     )?;
     let menu = Menu::with_items(

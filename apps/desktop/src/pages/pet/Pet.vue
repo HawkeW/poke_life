@@ -17,6 +17,7 @@ import {
   onReminder,
   dragPet,
   openRoom,
+  openExercise,
 } from '../../services/native'
 
 const cups = ref(0)
@@ -86,6 +87,14 @@ function move(e: PointerEvent) {
   dragPet().catch(() => react('拖动失败，请重试'))
 }
 const room = () => openRoom().catch(() => react('小屋打开失败'))
+const exercise = () => {
+  cancel('rest')
+  void openExercise().catch(() => react('陪练打开失败，请重试'))
+}
+const skipRest = () => {
+  cancel('rest')
+  void startRest()
+}
 const water = () => drink(dateKey()).catch(() => react('打卡失败，请重试'))
 let revision = 0
 async function refresh() {
@@ -158,10 +167,11 @@ onUnmounted(() => {
   <span v-if="pose === 'yay'" class="stars" aria-hidden="true">✦</span>
   <span v-if="pose === 'rest'" class="zzz" aria-hidden="true">z Z</span>
   <div v-if="reminder" id="actions" class="prompt">
-    <button id="accept" @click="reminder === 'water' ? water() : toggleRest()">
-      {{ reminder === 'water' ? '喝了一杯' : '小憩 15 秒' }}
+    <button id="accept" @click="reminder === 'water' ? water() : exercise()">
+      {{ reminder === 'water' ? '喝了一杯' : '一起动一动' }}
     </button>
     <button id="later" @click="later">10 分钟后</button>
+    <button v-if="reminder === 'rest'" @click="skipRest">跳过</button>
   </div>
   <div v-else id="actions">
     <button id="cup" @click="water" title="喝水打卡" aria-label="喝一杯水">
@@ -185,5 +195,6 @@ onUnmounted(() => {
         <path d="M9 21v-7h6v7" fill="#579684" />
       </svg>
     </button>
+    <button id="exercise" @click="exercise" title="节奏陪练" aria-label="打开节奏陪练">动一动</button>
   </div>
 </template>

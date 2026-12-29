@@ -1,4 +1,17 @@
 import { invoke } from '@tauri-apps/api/core'
+import { exerciseRecordSchema, type ExerciseRecord } from '@poke-life/contracts'
+export const completeExercise = (record: ExerciseRecord) =>
+  invoke<void>('exercise_complete', { record: exerciseRecordSchema.parse(record) })
+export const exercisePreferences = (enabled?: boolean) =>
+  invoke<boolean>('exercise_preferences', { enabled: enabled ?? null })
+export const openExercise = () => invoke<void>('exercise_open')
+export const consumeExerciseOpen = () => invoke<boolean>('exercise_consume_open')
+export const exerciseRest = () => invoke<void>('exercise_rest')
+export const onExerciseOpen = (fn: () => void) => listen('exercise-open', fn)
+export const onExercisePreferences = (fn: (enabled: boolean) => void) =>
+  listen<unknown>('exercise-preferences', ({ payload }) => {
+    if (typeof payload === 'boolean') fn(payload)
+  })
 import { listen } from '@tauri-apps/api/event'
 import {
   grantSchema,

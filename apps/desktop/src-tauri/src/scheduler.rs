@@ -31,9 +31,21 @@ impl Reminder {
 pub struct Schedule {
     water: Option<i64>,
     rest: Option<i64>,
+    observed: Option<i64>,
 }
 
 impl Schedule {
+    fn take_active_due(&mut self, now: i64, active: bool) -> Option<Reminder> {
+        if !active || self.observed.is_some_and(|last| now - last > 120) {
+            self.postpone(Reminder::Rest, now, Reminder::Rest.interval());
+        }
+        self.observed = Some(now);
+        if active {
+            self.take_due(now)
+        } else {
+            None
+        }
+    }
     fn due(&mut self, kind: Reminder) -> &mut Option<i64> {
         match kind {
             Reminder::Water => &mut self.water,
@@ -78,6 +90,9 @@ pub fn enable(app: &AppHandle, kind: Reminder, enabled: bool) -> crate::store::R
     if !enabled {
         let _ = app.emit_to("pet", "cancel-reminder", kind);
     }
+    if kind == Reminder::Rest {
+        let _ = app.emit("exercise-preferences", enabled);
+    }
     Ok(())
 }
 
@@ -106,13 +121,19 @@ pub fn snooze(timer: tauri::State<Timer>, kind: Reminder) -> crate::store::Resul
 
 #[tauri::command]
 pub fn rest_started(app: AppHandle) {
-    recorded(&app, Reminder::Rest)
+    recorded(&app, Reminder::Rest);
+    let _ = app.emit("cancel-reminder", Reminder::Rest);
 }
 
 pub fn start(app: &AppHandle) -> crate::store::Result<()> {
     let mut schedule = Schedule::default();
     for kind in [Reminder::Water, Reminder::Rest] {
-        let enabled = app.state::<Store>().device(kind.key())? == Some(json!(true));
+        let value = app.state::<Store>().device(kind.key())?;
+        let enabled = if kind == Reminder::Rest {
+            value != Some(json!(false))
+        } else {
+            value == Some(json!(true))
+        };
         schedule.set(kind, enabled, Local::now().timestamp());
     }
     app.manage(Timer::new(schedule));
@@ -136,16 +157,21 @@ pub fn start(app: &AppHandle) -> crate::store::Result<()> {
     std::thread::spawn(move || loop {
         std::thread::sleep(Duration::from_secs(60));
         let now = Local::now();
+        let active = ["pet", "room"].iter().any(|name| {
+            handle
+                .get_webview_window(name)
+                .is_some_and(|w| w.is_visible().unwrap_or(false))
+        });
         let due = handle
             .state::<Timer>()
             .lock()
             .ok()
-            .and_then(|mut s| s.take_due(now.timestamp()));
+            .and_then(|mut s| s.take_active_due(now.timestamp(), active));
         let Some(kind) = due else { continue };
         let Some(pet) = handle.get_webview_window("pet") else {
             continue;
         };
-        if !pet.is_visible().unwrap_or(false) {
+        if kind == Reminder::Water && !pet.is_visible().unwrap_or(false) {
             continue;
         }
         if kind == Reminder::Water {
@@ -156,7 +182,16 @@ pub fn start(app: &AppHandle) -> crate::store::Result<()> {
                 continue;
             }
         }
-        let _ = handle.emit_to("pet", "companion-reminder", kind);
+        let target = if kind == Reminder::Rest
+            && handle
+                .get_webview_window("room")
+                .is_some_and(|w| w.is_visible().unwrap_or(false))
+        {
+            "room"
+        } else {
+            "pet"
+        };
+        let _ = handle.emit_to(target, "companion-reminder", kind);
     });
     Ok(())
 }
@@ -164,6 +199,18 @@ pub fn start(app: &AppHandle) -> crate::store::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{Reminder::*, Schedule};
+    #[test]
+    fn hidden_or_sleeping_time_does_not_accumulate_rest_invites() {
+        let mut s = Schedule::default();
+        s.set(Rest, true, 0);
+        assert_eq!(s.take_active_due(2700, false), None);
+        assert_eq!(s.take_active_due(2701, true), None);
+        assert_eq!(s.take_active_due(5400, true), None);
+        for now in (5460..=8100).step_by(60) {
+            let due = s.take_active_due(now, true);
+            assert_eq!(due, if now == 8100 { Some(Rest) } else { None });
+        }
+    }
     #[test]
     fn each_action_resets_only_its_own_enabled_interval() {
         let mut s = Schedule::default();

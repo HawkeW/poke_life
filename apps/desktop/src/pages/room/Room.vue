@@ -9,6 +9,8 @@ import { useAudio } from './useAudio'
 import { android, syncNow } from '../../services/native'
 import LifeDialog from './LifeDialog.vue'
 import QuestList from './QuestList.vue'
+import ExercisePanel from './ExercisePanel.vue'
+const exercise = ref<InstanceType<typeof ExercisePanel>>()
 import { startRoomLifecycle } from './lifecycle'
 
 const life = useLife(),
@@ -192,7 +194,7 @@ function toggleUI() {
     <nav id="actions" aria-label="日常互动">
       <button id="drink" @click="act('drink')"><span v-html="cup"></span><b>喝水</b></button>
       <button id="write" @click="dialog?.open('task')"><span v-html="book"></span><b>记任务</b></button>
-      <button id="rest" @click="act('rest')"><span v-html="rest"></span><b>小憩</b></button>
+      <button id="rest" @click="exercise?.open()"><span v-html="rest"></span><b>动一动</b></button>
     </nav>
     <div id="view">
       <button id="back" class="paper" hidden>回办公室</button>
@@ -229,5 +231,6 @@ function toggleUI() {
       </div>
     </dialog>
     <LifeDialog ref="dialog" @added="quests?.reveal()" />
+    <ExercisePanel ref="exercise" />
   </template>
 </template>

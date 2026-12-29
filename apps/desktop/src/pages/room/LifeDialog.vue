@@ -4,6 +4,7 @@ import TaskForm from './TaskForm.vue'
 import { android } from '../../services/native'
 import SyncSettings from './SyncSettings.vue'
 import BackupSettings from './BackupSettings.vue'
+import ExerciseReminderSetting from './ExerciseReminderSetting.vue'
 import MobileReminder from './MobileReminder.vue'
 import Growth from './Growth.vue'
 import { describeXP } from '@poke-life/game-core'
@@ -120,6 +121,7 @@ function outside(e: MouseEvent) {
         >
         <SyncSettings />
         <BackupSettings />
+        <ExerciseReminderSetting />
         <MobileReminder v-if="android" />
         <p>
           {{
