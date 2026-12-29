@@ -16,10 +16,27 @@ use life_sync::{Batch, Login, Page, Pair, Session};
 use rusqlite::Connection;
 use std::{
     path::Path,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc, Mutex,
+    },
     time::Duration,
 };
-use tokio::sync::{broadcast, Semaphore};
+use tokio::sync::{broadcast, watch, Notify, Semaphore};
+
+#[derive(Default)]
+struct Sockets {
+    active: AtomicUsize,
+    closed: Notify,
+}
+struct SocketGuard(Arc<Sockets>);
+impl Drop for SocketGuard {
+    fn drop(&mut self) {
+        if self.0.active.fetch_sub(1, Ordering::AcqRel) == 1 {
+            self.0.closed.notify_one();
+        }
+    }
+}
 
 #[derive(Debug)]
 pub enum Error {
@@ -57,6 +74,8 @@ struct App {
     db: Arc<Mutex<Connection>>,
     wake: broadcast::Sender<String>,
     logins: Arc<Semaphore>,
+    stopping: watch::Sender<bool>,
+    sockets: Arc<Sockets>,
 }
 impl App {
     async fn run<T: Send + 'static>(
@@ -168,13 +187,28 @@ async fn listen(
     let mut rx = app.wake.subscribe();
     let auth = key.clone();
     let owner = app.run(move |db| db::authorize(db, &auth)).await?;
+    let mut stopping = app.stopping.subscribe();
+    app.sockets.active.fetch_add(1, Ordering::AcqRel);
+    let guard = SocketGuard(app.sockets.clone());
     Ok(ws.on_upgrade(move |mut socket| async move {
+        let _guard = guard;
         if socket.send(Message::Text("ready".into())).await.is_err() {
             return;
         }
         let mut heartbeat = tokio::time::interval(Duration::from_secs(30));
         loop {
             let message = tokio::select! {
+                biased;
+                _=async { let _ = stopping.wait_for(|value| *value).await; }=>{
+                    let _ = tokio::time::timeout(Duration::from_secs(1), async {
+                        socket.send(Message::Close(None)).await?;
+                        while let Some(message) = socket.recv().await {
+                            if matches!(message, Ok(Message::Close(_))) { break; }
+                        }
+                        Ok::<_, axum::Error>(())
+                    }).await;
+                    break;
+                },
                 request=socket.recv()=>match request {
                     Some(Ok(Message::Pong(_) | Message::Ping(_)))=>continue,
                     _=>break
@@ -200,24 +234,53 @@ pub fn add_user(path: &Path, name: &str, password: &str) -> Result<()> {
     db::add_user(&db::open(path)?, name, password)
 }
 pub fn router(path: &Path) -> Result<Router> {
+    application(path).map(|(router, _)| router)
+}
+fn application(path: &Path) -> Result<(Router, App)> {
     let state = App {
         db: Arc::new(Mutex::new(db::open(path)?)),
         wake: broadcast::channel(128).0,
         logins: Arc::new(Semaphore::new(2)),
+        stopping: watch::channel(false).0,
+        sockets: Arc::new(Sockets::default()),
     };
-    Ok(Router::new()
-        .route("/health", get(|| async { "ok" }))
-        .route("/v1/login", post(login))
-        .route("/v1/register", post(register))
-        .route("/v1/devices", post(devices))
-        .route("/v1/invite", post(invite))
-        .route("/v1/revoke", post(revoke))
-        .route("/v1/code", post(code))
-        .route("/v1/pair", post(pair))
-        .route("/v1/logout", post(logout))
-        .route("/v1/sync", post(sync))
-        .route("/v1/tasks", post(sync_tasks))
-        .route("/v1/updates", get(listen))
-        .layer(DefaultBodyLimit::max(64 * 1024))
-        .with_state(state))
+    Ok((
+        Router::new()
+            .route("/health", get(|| async { "ok" }))
+            .route("/v1/login", post(login))
+            .route("/v1/register", post(register))
+            .route("/v1/devices", post(devices))
+            .route("/v1/invite", post(invite))
+            .route("/v1/revoke", post(revoke))
+            .route("/v1/code", post(code))
+            .route("/v1/pair", post(pair))
+            .route("/v1/logout", post(logout))
+            .route("/v1/sync", post(sync))
+            .route("/v1/tasks", post(sync_tasks))
+            .route("/v1/updates", get(listen))
+            .layer(DefaultBodyLimit::max(64 * 1024))
+            .with_state(state.clone()),
+        state,
+    ))
+}
+
+pub async fn serve(
+    listener: tokio::net::TcpListener,
+    path: &Path,
+    shutdown: impl std::future::Future<Output = ()> + Send + 'static,
+) -> Result<()> {
+    let (router, state) = application(path)?;
+    let stopping = state.stopping.clone();
+    axum::serve(listener, router)
+        .with_graceful_shutdown(async move {
+            shutdown.await;
+            stopping.send_replace(true);
+        })
+        .await
+        .map_err(|_| Error::Internal)?;
+    // Upgraded sockets are no longer owned by Hyper's HTTP drain.
+    while state.sockets.active.load(Ordering::Acquire) != 0 {
+        state.sockets.closed.notified().await;
+    }
+    Ok(())
 }

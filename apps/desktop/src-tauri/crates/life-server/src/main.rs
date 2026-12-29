@@ -20,13 +20,33 @@ async fn main() {
         [] => {
             let address = env::var("LIFE_LISTEN").unwrap_or("127.0.0.1:3840".into());
             let listener = tokio::net::TcpListener::bind(&address).await.expect("bind");
-            let router = life_server::router(&path).expect("open server database");
             println!("Listening on {address}");
-            axum::serve(listener, router).await.expect("server stopped");
+            life_server::serve(listener, &path, shutdown_signal())
+                .await
+                .expect("server stopped");
         }
         _ => {
             eprintln!("usage: life-server [add-user NAME]");
             std::process::exit(2)
         }
     }
+}
+
+async fn shutdown_signal() {
+    let interrupt = async {
+        tokio::signal::ctrl_c()
+            .await
+            .expect("install interrupt handler")
+    };
+    #[cfg(unix)]
+    let terminate = async {
+        tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+            .expect("install terminate handler")
+            .recv()
+            .await;
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+    tokio::select! { _=interrupt=>{}, _=terminate=>{} }
+    println!("Stopping: draining requests and closing update connections");
 }
