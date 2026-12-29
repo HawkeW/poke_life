@@ -28,7 +28,10 @@ const icons: Record<string, typeof Star> = {
   生活: House,
 }
 let timer = 0
+const emit = defineEmits<{ finished: [id: number] }>()
+let currentId = 0
 function close() {
+  emit('finished', currentId)
   active.value = undefined
   layer.value?.hidePopover()
   window.clearTimeout(timer)
@@ -37,6 +40,7 @@ watch(
   () => life.reward,
   async (value) => {
     if (!value) return
+    currentId = value.id
     const old = active.value
     const xp = { ...(old?.xp ?? {}) }
     for (const [key, amount] of Object.entries(value.xp)) xp[key] = (xp[key] ?? 0) + amount
@@ -53,8 +57,14 @@ watch(
     )
     window.clearTimeout(timer)
     await nextTick()
+    if (currentId !== value.id || !active.value) return
     layer.value?.showPopover()
-    timer = window.setTimeout(close, active.value.to > active.value.from ? 2000 : 1000)
+    timer = window.setTimeout(
+      () => {
+        if (currentId === value.id) close()
+      },
+      active.value.to > active.value.from ? 2000 : 1000,
+    )
   },
 )
 onUnmounted(close)

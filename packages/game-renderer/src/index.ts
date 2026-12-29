@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { presentationOwner } from './presentation.js'
 import { pinch } from './pinch.js'
 import { furnish, dailyFlower } from './room.js'
 import { makeSouvenir } from './souvenir.js'
@@ -48,6 +49,7 @@ export function runWorld(canvas: HTMLCanvasElement, act: (kind: Interaction) => 
   const avatar = human(deskGroup)
   const ray = new T.Raycaster()
   const hint = document.querySelector<HTMLElement>('#speech')!
+  const ownPresentation = presentationOwner()
   let action = '',
     until = 0,
     petUntil = 0
@@ -316,6 +318,11 @@ export function runWorld(canvas: HTMLCanvasElement, act: (kind: Interaction) => 
       if (mode === 'cat') petUntil = until
       hint.textContent = message
       hint.hidden = false
+      return ownPresentation(() => {
+        until = 0
+        action = 'type'
+        hint.hidden = true
+      })
     },
   }
 }

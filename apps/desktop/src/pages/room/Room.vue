@@ -70,11 +70,20 @@ watch(
   () => life.stats.cups,
   (cups) => world?.grow(cups, goal),
 )
+let cancelRewardScene: (() => void) | undefined
+let sceneRewardId = 0
+function finishReward(id: number) {
+  if (sceneRewardId !== id) return
+  cancelRewardScene?.()
+  cancelRewardScene = undefined
+}
 watch(
   () => life.reward,
   (reward) => {
     if (!reward || reducedFeedback.value || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    world?.show('yay', '又积累了一点成长！', reward.to > reward.from ? 2000 : 1000)
+    cancelRewardScene?.()
+    sceneRewardId = reward.id
+    cancelRewardScene = world?.show('yay', '又积累了一点成长！', reward.to > reward.from ? 2000 : 1000)
   },
 )
 watch(
@@ -244,6 +253,6 @@ function toggleUI() {
     </dialog>
     <LifeDialog ref="dialog" @added="quests?.reveal()" />
     <ExercisePanel ref="exercise" />
-    <RewardFeedback />
+    <RewardFeedback @finished="finishReward" />
   </template>
 </template>
