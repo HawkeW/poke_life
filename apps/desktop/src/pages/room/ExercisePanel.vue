@@ -26,6 +26,7 @@ const life = useLife(),
   muted = ref(true),
   message = ref(''),
   busy = ref(false),
+  recoveryPending = ref(false),
   enabled = ref(true),
   offer = ref(false),
   failedArt = ref(false)
@@ -129,7 +130,7 @@ function reset() {
   failedArt.value = false
 }
 function choose(id: string) {
-  if (busy.value || draft.locked) {
+  if (busy.value || recoveryPending.value || draft.locked) {
     message.value = '请先重试保存上一轮完整练习。'
     return
   }
@@ -172,7 +173,7 @@ async function save() {
   }
 }
 async function start() {
-  if (busy.value || draft.locked) {
+  if (busy.value || recoveryPending.value || draft.locked) {
     message.value = '请先重试保存上一轮完整练习。'
     return
   }
@@ -304,6 +305,44 @@ const listeners = [
     if (k === 'rest') offer.value = false
   }),
 ]
+async function recoverPending() {
+  if (busy.value || draft.busy) return
+  busy.value = true
+  recoveryPending.value = true
+  try {
+    const pending = localStorage.getItem('poke-life/exercise-pending')
+    if (pending) {
+      const parsed = JSON.parse(pending)
+      if (parsed.version === 2) {
+        draft.capture(exerciseCompletionSchema.parse(parsed))
+      } else {
+        const record = exerciseRecordSchema.parse(parsed)
+        if (await native.legacyExerciseSaved(record)) {
+          localStorage.removeItem('poke-life/exercise-pending')
+          message.value = '旧记录已核对，原有完成记录仍保留，没有重复写入。'
+        } else {
+          const prior = JSON.parse(localStorage.getItem('poke-life/exercise-legacy-pending') ?? '[]')
+          localStorage.setItem(
+            'poke-life/exercise-legacy-pending',
+            JSON.stringify(
+              prior.some((entry: unknown) => JSON.stringify(entry) === JSON.stringify(parsed))
+                ? prior
+                : [...prior, parsed],
+            ),
+          )
+          localStorage.removeItem('poke-life/exercise-pending')
+          message.value = '旧待保存记录归属未知，已保留待人工核对，未写入或上传。'
+        }
+      }
+    }
+    recoveryPending.value = false
+  } catch {
+    message.value = '旧记录核对或隔离失败，原记录已保留，请重试核对。'
+  } finally {
+    busy.value = false
+  }
+  if (!recoveryPending.value && draft.pending) await save()
+}
 onMounted(async () => {
   last = performance.now()
   raf = requestAnimationFrame(tick)
@@ -321,28 +360,7 @@ onMounted(async () => {
       }
     }
   }, 1000)
-  const pending = localStorage.getItem('poke-life/exercise-pending')
-  if (pending) {
-    try {
-      const parsed = JSON.parse(pending)
-      if (parsed.version === 2) {
-        draft.capture(exerciseCompletionSchema.parse(parsed))
-        await save()
-      } else {
-        const record = exerciseRecordSchema.parse(parsed)
-        if (await native.legacyExerciseSaved(record)) {
-          localStorage.removeItem('poke-life/exercise-pending')
-        } else {
-          const prior = JSON.parse(localStorage.getItem('poke-life/exercise-legacy-pending') ?? '[]')
-          localStorage.setItem('poke-life/exercise-legacy-pending', JSON.stringify([...prior, parsed]))
-          localStorage.removeItem('poke-life/exercise-pending')
-          message.value = '旧待保存记录归属未知，已保留待人工核对，未写入或上传。'
-        }
-      }
-    } catch {
-      message.value = '上次完整练习记录待重试'
-    }
-  }
+  await recoverPending()
 })
 onUnmounted(() => {
   mounted = false
@@ -354,7 +372,7 @@ onUnmounted(() => {
   void Promise.all(listeners).then((stops) => stops.forEach((stop) => stop()))
 })
 function applyConfig(value: unknown) {
-  if (busy.value || draft.locked) {
+  if (busy.value || recoveryPending.value || draft.locked) {
     message.value = '请先重试保存上一轮完整练习。'
     return false
   }
@@ -506,7 +524,10 @@ defineExpose({ open, applyConfig })
           今天已完整陪练 <strong>{{ today }}</strong> 次
         </p>
         <p role="status">{{ message }}</p>
-        <button v-if="draft.pending" :disabled="busy" class="primary" @click="save">重试保存</button>
+        <button v-if="recoveryPending" :disabled="busy" class="primary" @click="recoverPending">
+          重试核对旧记录
+        </button>
+        <button v-else-if="draft.pending" :disabled="busy" class="primary" @click="save">重试保存</button>
         <label class="exercise-setting"
           ><input
             type="checkbox"

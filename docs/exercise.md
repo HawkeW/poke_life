@@ -124,3 +124,19 @@ Windows Tauri debug/no-bundle 构建通过，仍有既有大包体与Zod注释�
 该结果与`exercise-review-browser-result.json`均位于`.local-tools/`，属于浏览器桥接夹具验证，
 原生归属、事务、数据库重开和同步结论来自上述Rust隔离数据库与真实回环服务测试。
 5190夹具支持新增归属接口，旧5189夹具不再作为本轮体验入口；本轮未重新进行完整原生UI现场验收。
+
+旧待存核对失败的收尾修复：面板显示独立的「重试核对旧记录」，无需重载即可重走只读核对及
+未知归属隔离流程；请求期间禁用按钮并防重入。失败时保留原记录并锁住新练习，成功后解锁，
+不调用完成写入接口。隔离成功但删除原记录失败时，再次隔离会去重，避免重复留存。
+复核时在仓库根目录先运行正式前端开发服务（本机5188端口），再执行：
+
+```sh
+node scripts/check-exercise-legacy-retry.cjs
+```
+
+该脚本使用Edge和独立浏览器上下文内的Tauri桥接夹具，不接触原生存档。实际验证核对IPC失败、
+隔离区写入失败、原记录删除失败三类情况，均先确认原记录完整保留且不能开始新练习，再恢复
+故障、原地重试、快速重复点击，确认每次只有一个核对请求、隔离仅一份、完成写入零次，最后
+能开始新练习。截图为`.local-tools/exercise-legacy-retry-{ipc,quarantine,remove}.png`，
+结果为`.local-tools/exercise-legacy-retry-result.json`。本次`pnpm check`仍为30项全部通过，
+生产前端构建通过，保留既有包体与Zod注释警告；原生代码未变，未重跑原生UI或Android现场验收。
