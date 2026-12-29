@@ -1,5 +1,6 @@
-import { onUnmounted, watch } from 'vue'
+import { onUnmounted, watch, ref } from 'vue'
 import { useLife } from '../../stores/life'
+export const exerciseAudioActive = ref(false)
 export function useAudio() {
   const life = useLife()
   let audio: AudioContext | undefined
@@ -14,7 +15,7 @@ export function useAudio() {
     source.start()
   }
   watch(
-    () => (life.ready && life.state.sound ? life.state.musicVolume / 100 : 0),
+    () => (life.ready && life.state.sound && !exerciseAudioActive.value ? life.state.musicVolume / 100 : 0),
     (level) => {
       if (!window.AudioContext) return
       if (level > 0 && !music) {

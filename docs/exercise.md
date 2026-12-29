@@ -5,9 +5,12 @@
 已有显式关闭设置保留。原小憩15秒入口仍在桌宠月亮按钮与右键中。
 
 勾脚尖为左右双轨（两轨同拍表示双脚），握拳张手为单轨，呼吸随立体花苞与圆环舒展。
-无需点音符或摄像头。可暂停、继续、换动作、提前结束；切后台或长时间停帧会暂停，
+首屏极简文案「跟着节奏动起来」，三种玩法为「抬脚」「握拳」「呼吸」，分别对应左右脚方向提示、
+握拳张手与呼吸圆环。无需点音符或摄像头可暂停、继续、换动作、提前结束；切后台或长时间停帧会暂停，
 回来手动继续。完整播放准备、跟练和收尾后才记一次，不增加经验。保存失败请重试，
 不要清除应用数据；同一轮重复提交不会增加次数。当天以开始时的本地日期归属。
+小屋与桌宠入口、陪练页顶部显示今日次数，点开可查看按日期和动作汇总的运动记录，
+记录只来自已保存的正式完成记录，不另建存档。
 
 ## 配置和资源替换
 
@@ -69,13 +72,13 @@ exercise-native-complete.png。桌面1100×800和窄屏390×844已实检；窄�
 零经验与小屋刷新后一次计数。Rust真实回环服务测试覆盖绑定前历史保留、两设备同步、
 上传响应丢失、数据库重开、备份恢复、冲突ID拒绝及零经验；不把它称为Android真机通过。
 Android真机、真实系统后台切换、持续45分钟真实计时及真人动作舒适度仍待单独验收。
-没有音频设备听感验收；默认静音，按钮及节拍调度已验证。
-实际WebAudio节点复验：默认不创建敲击，开启后创建running状态的约35毫秒噪声源，
-关闭后不再调度；没有修改系统音量或静音状态。同机重新生成30张关键帧的SHA256全部一致。
+首轮没有音频设备听感验收；当时默认静音并使用约35毫秒噪声敲击。第二轮已替换为原创伴奏
+与分动作瞬态，静音默认跟随全局声音设置，用户主动选择优先；见「配乐与原始录音」和
+「第二轮节奏打磨验证」。音乐听感与节奏舒适度仍待主人实测。同机重新生成30张关键帧的
+SHA256全部一致。
 
-最终检查：前端29项、Rust workspace37项全部通过且无跳过，类型检查、ESLint、fmt、
-Clippy（all-targets，警告视为错误）、Prettier、生产前端构建及独立标识Windows原生debug
-构建通过。构建保留既有的大包体及Zod注释警告。未构建或安装Android本轮APK，未推送或发布。
+首轮最终检查为前端29项、Rust workspace37项通过；第二轮已扩充到前端33项、Rust 42项，
+详见「第二轮节奏打磨验证」。构建保留既有的大包体及Zod注释警告。
 
 ## 归属与待存复审修复
 
@@ -116,9 +119,28 @@ cargo test --workspace --locked --manifest-path apps/desktop/src-tauri/Cargo.tom
 旧待存的浏览器启动迁移验证两条路径均没有调用完成写入；截图为
 `.local-tools/exercise-review-retry.png`，没有操作真实存档。
 
-本轮最终复验：`pnpm check` 的12个测试文件、30项测试全部通过，无跳过；Rust workspace
-42项测试通过，无跳过，fmt、Clippy（all-targets、警告视为错误）通过。生产前端和隔离标识的
-Windows Tauri debug/no-bundle 构建通过，仍有既有大包体与Zod注释构建警告。
+## 配乐与原始录音
+
+原创无歌词伴奏由 Sound 生成，原始48kHz双声道WAV保存在
+[`assets/audio/exercise-original.wav`](../assets/audio/exercise-original.wav)，配套拍点映射在
+`assets/audio/exercise-grid.json`，说明见[`assets/audio/README.md`](../assets/audio/README.md)。
+运行 `python scripts/align-exercise-music.py` 可确定性重生成
+`apps/desktop/public/exercise/groove.wav`（40秒、单声道24kHz，1,920,044字节）。
+本轮复跑脚本后WAV与网格JSON的SHA256与入库版本一致。默认配置按动作引用0–10秒、
+10–20秒、20–40秒片段；播放速率跟随谱面BPM，呼吸额外使用低通与缓慢增益包络。
+Web Audio时钟提前150ms调度动作瞬态，音乐、预拍与动作瞬态共用锚点；静音不停止时钟，
+关闭、暂停或切后台停止声音源。静音选择保存在设备本地浏览器设置，未选择时尊重原有全局声音设置。
+
+## 第二轮节奏打磨验证
+
+`scripts/check-exercise-rhythm.cjs` 在 Edge 无头浏览器与隔离夹具中重跑三种玩法：
+音频输出RMS非静音且峰值不削波、暂停/后台注入/静音均输出静音、完整收尾记录、
+响应丢失后同ID重试不重复、刷新后次数保持、提前结束与换动作不产生记录。
+最近一次（左右脚方向图标改动后）结果为3次完成、刷新后3次、中断0、重复0、静音持久化，
+结果与截图保存在 `.local-tools/exercise-rhythm/`。后台切换仍为注入
+`visibilitychange` 模拟，不是真实系统后台；未做真人听感或Android真机验收。
+`pnpm check` 33项测试、Rust workspace 42项测试、Prettier、`cargo fmt`、
+Clippy（all-targets、警告视为错误）均通过。
 浏览器重载回归先让完整播放后的存储和IPC失败，再恢复存储保留v2待存包，重载页面后使用
 原record/origin重试，确认只计一次；结果保存在`exercise-review-reload-result.json`。
 该结果与`exercise-review-browser-result.json`均位于`.local-tools/`，属于浏览器桥接夹具验证，

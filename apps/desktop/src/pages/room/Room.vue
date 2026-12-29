@@ -1,9 +1,20 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, nextTick, watch } from 'vue'
-import { Gift, Droplets, Star, Settings, Volume2, VolumeX, Eye, EyeOff, Scan } from 'lucide-vue-next'
+import {
+  Gift,
+  Droplets,
+  Star,
+  Settings,
+  Volume2,
+  VolumeX,
+  Eye,
+  EyeOff,
+  Scan,
+  Footprints,
+} from 'lucide-vue-next'
 import { goal } from '@poke-life/game-core'
 import { runWorld, type Interaction } from '@poke-life/game-renderer'
-import { portrait, weather, cup, book, rest } from './art'
+import { portrait, weather, cup, book } from './art'
 import { useLife } from '../../stores/life'
 import { useAudio } from './useAudio'
 import { android, syncNow } from '../../services/native'
@@ -194,7 +205,12 @@ function toggleUI() {
     <nav id="actions" aria-label="日常互动">
       <button id="drink" @click="act('drink')"><span v-html="cup"></span><b>喝水</b></button>
       <button id="write" @click="dialog?.open('task')"><span v-html="book"></span><b>记任务</b></button>
-      <button id="rest" @click="exercise?.open()"><span v-html="rest"></span><b>动一动</b></button>
+      <button id="rest" aria-label="打开运动与今日记录" @click="exercise?.open()">
+        <Footprints /><b
+          >运动 ·
+          {{ life.state.tasks.filter((task) => task.exercise && task.done === life.day).length }} 次</b
+        >
+      </button>
     </nav>
     <div id="view">
       <button id="back" class="paper" hidden>回办公室</button>

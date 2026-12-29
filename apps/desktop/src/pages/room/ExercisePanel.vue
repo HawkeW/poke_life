@@ -1,7 +1,35 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted, shallowRef, reactive } from 'vue'
-import { X, Volume2, VolumeX, Footprints, Hand, Wind, Shuffle, Pause, Play } from 'lucide-vue-next'
-import { ExerciseSession, exerciseConfig, exerciseChart, exercisePose, dateKey } from '@poke-life/game-core'
+import { computed, ref, onMounted, onUnmounted, shallowRef, reactive, watch } from 'vue'
+import {
+  X,
+  Volume2,
+  VolumeX,
+  Footprints,
+  Hand,
+  Wind,
+  Shuffle,
+  Pause,
+  Play,
+  Square,
+  History,
+  ArrowLeft,
+  ArrowUp,
+  ArrowUpLeft,
+  ArrowUpRight,
+  CircleDot,
+  Check,
+  Settings,
+} from 'lucide-vue-next'
+import {
+  ExerciseSession,
+  exerciseConfig,
+  exerciseChart,
+  exercisePose,
+  exerciseCues,
+  exerciseUpcoming,
+  exerciseHistory,
+  dateKey,
+} from '@poke-life/game-core'
 import {
   exerciseConfigSchema,
   exerciseRecordSchema,
@@ -14,6 +42,17 @@ const draft = reactive(new ExerciseDraft())
 let origin: ExerciseOrigin | undefined
 import * as native from '../../services/native'
 import { useLife } from '../../stores/life'
+import { ExerciseAudio } from './exerciseAudio'
+import { exerciseAudioActive } from './useAudio'
+const rhythmAudio = new ExerciseAudio()
+function storedMute() {
+  try {
+    const stored = localStorage.getItem('poke-life/exercise-muted')
+    return stored === null ? undefined : stored === 'true'
+  } catch {
+    return undefined
+  }
+}
 const petImage = new URL('../pet/pet.webp', import.meta.url).href
 const life = useLife(),
   dialog = ref<HTMLDialogElement>(),
@@ -23,16 +62,39 @@ const life = useLife(),
   session = shallowRef<ExerciseSession>(),
   position = ref(0),
   status = ref('preview'),
-  muted = ref(true),
+  muted = ref(storedMute() ?? false),
+  historyOpen = ref(false),
+  settingsOpen = ref(false),
   message = ref(''),
   busy = ref(false),
   recoveryPending = ref(false),
   enabled = ref(true),
   offer = ref(false),
   failedArt = ref(false)
+let muteChosen = storedMute() !== undefined
+watch(
+  () => life.ready,
+  (ready) => {
+    if (ready && !muteChosen) {
+      muted.value = !life.state.sound
+      rhythmAudio.setMuted(muted.value)
+    }
+  },
+  { immediate: true },
+)
 const selected = computed(() => exerciseChart(config.value, actionId.value)),
   layout = computed(() => config.value.pages.find((p) => p.id === page.value)?.layout ?? 'stage')
 const today = computed(() => life.state.tasks.filter((t) => t.exercise && t.done === life.day).length)
+const history = computed(() => exerciseHistory(life.state.tasks))
+const todayDuration = computed(() => history.value.find((day) => day.day === life.day)?.duration ?? 0)
+function durationLabel(ms: number) {
+  const seconds = Math.round(ms / 1000)
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+function showHistory() {
+  pause()
+  historyOpen.value = true
+}
 const icons = { feet: Footprints, hands: Hand, breath: Wind }
 const total = computed(() => {
   const c = selected.value.chart
@@ -50,82 +112,67 @@ const beat = computed(() =>
 )
 const poseSample = computed(() => exercisePose(selected.value.chart, beat.value))
 const current = computed(() => poseSample.value.event)
-const poseName = computed(() =>
-  phase.value === 'prepare'
-    ? '准备好，跟小满慢慢来'
-    : phase.value === 'finish'
-      ? '放松落下，收尾中…'
-      : {
-          lift:
-            current.value.lane === 'left'
-              ? '左脚尖抬起'
-              : current.value.lane === 'right'
-                ? '右脚尖抬起'
-                : '两脚尖一起抬起',
-          open: '舒展手掌',
-          close: '轻轻握拳',
-          inhale: '自然吸气',
-          exhale: '缓缓呼气',
-        }[current.value.pose],
+const poseName = computed(
+  () => ({ feet: '抬脚', hands: '握拳', breath: '呼吸' })[selected.value.action.renderer],
+)
+const cues = computed(() => exerciseCues(selected.value.chart))
+const lastCue = computed(() => [...cues.value].reverse().find((cue) => cue.at <= position.value))
+const approaching = computed(() =>
+  cues.value.find((cue) => cue.at > position.value && cue.at - position.value < 180),
+)
+const motion = computed(() => approaching.value ?? lastCue.value ?? cues.value[0])
+const impact = computed(() =>
+  phase.value === 'play' && lastCue.value ? Math.exp(-(position.value - lastCue.value.at) / 130) : 0,
+)
+const breathAmount = computed(() =>
+  current.value.pose === 'inhale' ? poseSample.value.progress : 1 - poseSample.value.progress,
 )
 const frame = computed(() => {
   if (phase.value !== 'play') return 0
-  const f = Math.min(5, Math.floor(poseSample.value.progress * 6))
-  return selected.value.action.renderer === 'feet'
-    ? (current.value.lane === 'right' ? 6 : current.value.lane === 'both' ? 12 : 0) + f
-    : current.value.pose === 'open' || current.value.pose === 'inhale'
-      ? f
-      : 5 - f
+  if (selected.value.action.renderer === 'breath') return Math.min(5, Math.floor(breathAmount.value * 6))
+  const elapsed = position.value - motion.value.at
+  if (selected.value.action.renderer === 'feet') {
+    const height = elapsed < 0 ? 1 + elapsed / 180 : Math.max(0, 1 - elapsed / 450)
+    return (
+      (motion.value.lane === 'right' ? 6 : motion.value.lane === 'both' ? 12 : 0) + Math.round(height * 5)
+    )
+  }
+  const amount = elapsed < 0 ? Math.max(0, 1 + elapsed / 180) : 1
+  return Math.round((motion.value.pose === 'open' ? amount : 1 - amount) * 5)
 })
-const notes = computed(() => {
-  const c = selected.value.chart
-  const events = []
-  for (let loop = 0; loop < c.loops; loop++)
-    for (const e of c.events) {
-      const distance = loop * c.beats + e.beat - beat.value
-      if (distance >= -0.4 && distance < 5)
-        events.push({ ...e, key: loop + '-' + e.beat, x: 20 + distance * 16 })
-    }
-  return events
-})
+const notes = computed(() => exerciseUpcoming(selected.value.chart, position.value))
+const countdown = computed(() =>
+  phase.value === 'prepare'
+    ? Math.max(
+        1,
+        Math.ceil(
+          (selected.value.chart.prepare * 1000 - position.value) / (60000 / selected.value.chart.bpm),
+        ),
+      )
+    : Math.ceil((total.value - position.value) / 1000),
+)
 let raf = 0,
   last = 0,
-  audio: AudioContext | undefined,
-  lastBeat = -1,
   mounted = true,
   active = 0,
   check = 0
-function clickBeat() {
-  if (muted.value || !window.AudioContext) return
-  audio ??= new AudioContext()
-  const source = audio.createBufferSource(),
-    buffer = audio.createBuffer(1, Math.floor(audio.sampleRate * 0.035), audio.sampleRate),
-    data = buffer.getChannelData(0)
-  for (let i = 0; i < data.length; i++)
-    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (data.length / 7)) * 0.08
-  source.buffer = buffer
-  source.connect(audio.destination)
-  source.start()
-}
 function toggleBeat() {
+  muteChosen = true
   muted.value = !muted.value
-  if (!window.AudioContext) {
-    muted.value = true
-    message.value = '此设备暂不支持节拍音效，图形提示仍可使用。'
-    return
+  rhythmAudio.setMuted(muted.value)
+  try {
+    localStorage.setItem('poke-life/exercise-muted', String(muted.value))
+  } catch {
+    /* Keep the in-memory choice. */
   }
-  if (!muted.value) {
-    audio ??= new AudioContext()
-    void audio.resume()
-  } else void audio?.suspend()
 }
 function reset() {
   if (draft.locked) return
   session.value?.end()
+  rhythmAudio.stop()
   session.value = undefined
   position.value = 0
   status.value = 'preview'
-  lastBeat = -1
   message.value = ''
   failedArt.value = false
 }
@@ -143,6 +190,9 @@ function choose(id: string) {
   preload()
 }
 function preload() {
+  void rhythmAudio.preload(selected.value.action).catch(() => {
+    message.value = '音乐加载失败，请重试。'
+  })
   for (let i = 0; i < (selected.value.action.renderer === 'feet' ? 18 : 6); i++) {
     const image = new Image()
     image.src = `/exercise/${selected.value.action.art}-${i}.webp`
@@ -163,7 +213,7 @@ async function save() {
       localStorage.removeItem('poke-life/exercise-pending')
     })
     await life.init()
-    message.value = '完整陪练已记下，今天第 ' + today.value + ' 次。'
+    message.value = '已记录'
   } catch {
     message.value = draft.pending
       ? '本次已完整结束，记录待重试。请点重试保存。'
@@ -181,51 +231,73 @@ async function start() {
     message.value = '请先重试保存上一轮完整练习。'
     return
   }
-  offer.value = false
-  active = 0
-  void native.exerciseRest()
-  if (!session.value || status.value === 'completed' || status.value === 'ended') {
-    const r = {
-      session: crypto.randomUUID(),
-      day: dateKey(),
-      action: actionId.value,
-      label: selected.value.action.name,
-      duration: Math.round(total.value),
+  busy.value = true
+  draft.busy = true
+  try {
+    await rhythmAudio.unlock()
+    offer.value = false
+    active = 0
+    void native.exerciseRest()
+    if (!session.value || status.value === 'completed' || status.value === 'ended') {
+      const record = {
+        session: crypto.randomUUID(),
+        day: dateKey(),
+        action: actionId.value,
+        label: selected.value.action.name,
+        duration: Math.round(total.value),
+      }
+      origin = await native.beginExercise(record)
+      session.value = new ExerciseSession(selected.value.chart, record)
+      position.value = 0
     }
-    busy.value = true
-    draft.busy = true
-    try {
-      origin = await native.beginExercise(r)
-      session.value = new ExerciseSession(selected.value.chart, r)
-    } catch {
-      message.value = '练习归属读取失败，尚未开始，请重试。'
+    if (document.hidden) {
+      status.value = 'paused'
       return
-    } finally {
-      busy.value = false
-      draft.busy = false
     }
-    position.value = 0
-  }
-  session.value.start()
-  if (document.hidden) session.value.pause()
-  status.value = session.value.status
-  last = performance.now()
-  if (!muted.value && status.value === 'running') {
-    audio ??= new AudioContext()
-    void audio.resume()
+    rhythmAudio.setMuted(muted.value)
+    const playing = await rhythmAudio.play(
+      selected.value.chart,
+      selected.value.action,
+      session.value.elapsed,
+    )
+    if (!playing || document.hidden) {
+      rhythmAudio.stop()
+      status.value = 'paused'
+      return
+    }
+    session.value.start()
+    status.value = session.value.status
+    message.value = ''
+    last = performance.now()
+  } catch {
+    message.value = '启动失败，请重试。'
+  } finally {
+    busy.value = false
+    draft.busy = false
   }
 }
+
 function pause() {
+  if (session.value?.status === 'running') {
+    session.value.advance(Math.max(0, rhythmAudio.elapsed - session.value.elapsed))
+    position.value = session.value.elapsed
+    if (session.value.completion()) {
+      status.value = 'completed'
+      rhythmAudio.stop()
+      void save()
+      return
+    }
+  }
   session.value?.pause()
   status.value = session.value?.status ?? 'preview'
-  void audio?.suspend()
+  rhythmAudio.stop()
 }
 function end() {
   if (session.value?.status === 'completed') return
   session.value?.end()
   status.value = 'ended'
-  message.value = '这一轮先休息，不记完成次数。'
-  void audio?.suspend()
+  message.value = ''
+  rhythmAudio.stop()
 }
 function visibility() {
   if (document.hidden) {
@@ -236,6 +308,7 @@ function visibility() {
 function open(random = false) {
   if (random) choose(config.value.actions[Math.floor(Math.random() * config.value.actions.length)].id)
   dialog.value?.showModal()
+  exerciseAudioActive.value = true
   preload()
   offer.value = false
   void native.exerciseRest()
@@ -244,25 +317,25 @@ function close() {
   if (busy.value) return
   if (status.value === 'running' || status.value === 'paused') end()
   dialog.value?.close()
+  exerciseAudioActive.value = false
+  rhythmAudio.stop()
 }
 function tick(now: number) {
   if (!mounted) return
   const delta = now - last
   last = now
   if (session.value?.status === 'running') {
-    if (document.hidden || delta > 1000) {
+    if (document.hidden || delta > 600 || !rhythmAudio.running) {
       pause()
-      message.value = '离开页面或播放中断，已暂停。'
+      message.value = ''
     } else {
-      session.value.advance(delta)
+      session.value.advance(Math.max(0, rhythmAudio.elapsed - session.value.elapsed))
       position.value = session.value.elapsed
       status.value = session.value.status
-      const b = Math.floor(beat.value)
-      if (phase.value === 'play' && b !== lastBeat) {
-        lastBeat = b
-        clickBeat()
+      if (status.value === 'completed') {
+        rhythmAudio.stop()
+        void save()
       }
-      if (status.value === 'completed') void save()
     }
   }
   raf = requestAnimationFrame(tick)
@@ -366,7 +439,8 @@ onUnmounted(() => {
   mounted = false
   cancelAnimationFrame(raf)
   clearInterval(check)
-  void audio?.close()
+  rhythmAudio.close()
+  exerciseAudioActive.value = false
   document.removeEventListener('visibilitychange', visibility)
   window.removeEventListener('focus', consume)
   void Promise.all(listeners).then((stops) => stops.forEach((stop) => stop()))
@@ -388,160 +462,224 @@ defineExpose({ open, applyConfig })
 </script>
 <template>
   <aside v-if="offer" class="exercise-offer paper">
-    <b>小满：坐了好一会儿，一起松一松？</b>
-    <div>
-      <button class="primary" @click="open(true)">随机动一动</button
-      ><button class="secondary" @click="postpone()">稍后10分钟</button
-      ><button class="secondary" @click="postpone(true)">跳过</button>
-    </div>
+    <Footprints /><button class="primary" @click="open(true)">动一动</button>
+    <button class="secondary" @click="postpone()">稍后</button>
+    <button class="secondary" @click="postpone(true)">跳过</button>
   </aside>
-  <dialog ref="dialog" class="exercise-panel" :data-layout="layout" @cancel.prevent="close">
+  <dialog
+    ref="dialog"
+    class="exercise-panel"
+    :data-layout="layout"
+    :data-status="status"
+    @cancel.prevent="close"
+  >
     <header class="exercise-heading">
-      <div>
-        <small>小满的休息时间</small>
-        <h2>节奏陪练</h2>
+      <h2>{{ status === 'running' ? '跟着节奏动起来' : historyOpen ? '运动记录' : '动一动' }}</h2>
+      <div class="exercise-header-actions">
+        <button v-if="historyOpen" aria-label="返回运动" @click="historyOpen = false"><ArrowLeft /></button>
+        <button v-else aria-label="运动历史" :disabled="busy" @click="showHistory"><History /></button>
+        <button aria-label="运动设置" :disabled="busy" @click="settingsOpen = !settingsOpen">
+          <Settings />
+        </button>
+        <button aria-label="关闭陪练" @click="close"><X /></button>
       </div>
-      <button aria-label="关闭陪练" @click="close"><X /></button>
     </header>
-    <p class="exercise-intro">不用点拍，也不需要摄像头。跟着提示舒服地动一动。</p>
-    <nav class="exercise-tabs" aria-label="选择动作">
+    <section v-if="historyOpen" class="exercise-history">
+      <div v-if="!history.length" class="history-empty"><Footprints /><b>0</b></div>
+      <article v-for="day in history" :key="day.day">
+        <h3>
+          {{ day.day }} <span>{{ day.count }} 次 · {{ durationLabel(day.duration) }}</span>
+        </h3>
+        <div v-for="action in day.actions" :key="action.id" class="history-action">
+          <component :is="icons[config.actions.find((a) => a.id === action.id)?.icon ?? 'feet']" />
+          <b>{{ action.label }}</b><span>{{ action.count }} 次</span
+          ><time>{{ durationLabel(action.duration) }}</time>
+        </div>
+      </article>
+    </section>
+    <template v-else>
       <button
-        v-for="a in config.actions"
-        :key="a.id"
-        :aria-pressed="actionId === a.id"
+        class="exercise-record-banner"
+        aria-label="查看今日运动记录"
         :disabled="busy"
-        @click="choose(a.id)"
+        @click="showHistory"
       >
-        <component :is="icons[a.icon]" />{{ a.name }}
+        <Footprints /><span v-if="status !== 'running'">今日</span><strong>{{ today }}</strong
+        ><span v-if="status !== 'running'">次</span>
+        <time>{{ durationLabel(todayDuration) }}</time><History />
       </button>
-    </nav>
-    <div class="exercise-body">
-      <section class="exercise-stage" :data-renderer="selected.action.renderer">
-        <div class="exercise-companion">
+      <nav class="exercise-tabs" aria-label="选择动作">
+        <button
+          v-for="a in config.actions"
+          :key="a.id"
+          :aria-label="a.name"
+          :aria-pressed="actionId === a.id"
+          :disabled="busy"
+          :data-kind="a.renderer"
+          @click="choose(a.id)"
+        >
+          <component :is="icons[a.icon]" /><span v-if="status !== 'running'">{{
+            { feet: '抬脚', hands: '握拳', breath: '呼吸' }[a.renderer]
+          }}</span>
+        </button>
+      </nav>
+      <section
+        class="exercise-stage"
+        :data-renderer="selected.action.renderer"
+        :data-lane="motion.lane"
+        :data-elapsed="position"
+        :data-impact="impact"
+        :style="{ '--impact': impact, '--breath': breathAmount }"
+      >
+        <div class="exercise-companion" aria-label="小满陪练">
           <i
             :style="{
               backgroundImage: `url(${petImage})`,
               backgroundPositionX: (Math.floor((beat % 1) * 8) / 7) * 100 + '%',
-              backgroundPositionY: phase === 'play' ? '40%' : status === 'completed' ? '100%' : '20%',
+              backgroundPositionY: status === 'completed' ? '100%' : phase === 'play' ? '40%' : '20%',
             }"
-          ></i
-          ><span
-            >小满陪着你<br /><b>{{ poseName }}</b></span
-          >
+          ></i>
         </div>
+        <h3 class="exercise-action-name">{{ poseName }}</h3>
         <div class="exercise-demo" role="img" :aria-label="poseName">
+          <div class="exercise-aura"></div>
+          <div class="exercise-impact-ring"></div>
           <img
             v-if="!failedArt"
             :src="`/exercise/${selected.action.art}-${frame}.webp`"
             alt=""
             @error="failedArt = true"
           />
-          <div v-else class="exercise-fallback">
-            <component :is="icons[selected.action.icon]" /><strong>{{ poseName }}</strong>
-            <p>{{ selected.action.instruction }}</p>
-          </div>
-          <span v-if="selected.action.renderer === 'feet'" class="exercise-sides"
-            >左脚 · 脚跟不离地 · 右脚</span
-          >
+          <component v-else :is="icons[selected.action.icon]" class="exercise-fallback" />
           <div
             v-if="selected.action.renderer === 'breath'"
             class="breath-ring"
-            :style="{
-              transform: `scale(${0.72 + 0.24 * (current.pose === 'inhale' ? poseSample.progress : 1 - poseSample.progress)})`,
-            }"
+            :style="{ transform: `scale(${0.75 + 0.3 * breathAmount})` }"
           ></div>
+          <div class="exercise-sparks" aria-hidden="true">
+            <i v-for="n in 6" :key="n" :style="{ '--n': n }"></i>
+          </div>
+          <div v-if="selected.action.renderer === 'feet'" class="exercise-feet-targets" aria-hidden="true">
+            <span :class="{ lit: motion.lane === 'left' && impact > 0.12 }"><ArrowUpLeft /></span
+            ><span :class="{ lit: motion.lane === 'right' && impact > 0.12 }"><ArrowUpRight /></span>
+          </div>
         </div>
         <div
           class="exercise-tracks"
           :class="{ dual: selected.action.renderer === 'feet' }"
-          aria-label="节奏提示，不需要点击"
+          aria-label="提前四拍的动作引导，无需点击"
         >
           <div
             v-for="lane in selected.action.renderer === 'feet' ? ['left', 'right'] : ['center']"
             :key="lane"
             class="exercise-lane"
+            :data-lane="lane"
           >
-            <small>{{ lane === 'left' ? '左' : lane === 'right' ? '右' : '跟着呼吸' }}</small><i
-              class="exercise-line"
-            ></i
-            ><b
+            <i class="exercise-line"
+              ><component
+                :is="
+                  selected.action.renderer === 'feet'
+                    ? ArrowUp
+                    : selected.action.renderer === 'hands'
+                      ? Hand
+                      : Wind
+                "
+            /></i>
+            <b
               v-for="note in notes.filter((n) => n.lane === lane || n.lane === 'both')"
               :key="note.key"
+              :data-pose="note.pose"
+              :data-strong="note.strong"
               :style="{ left: note.x + '%' }"
-              ><component :is="icons[selected.action.icon]"
-            /></b>
+            >
+              <component
+                :is="
+                  note.pose === 'close'
+                    ? CircleDot
+                    : note.pose === 'open'
+                      ? Hand
+                      : note.pose === 'lift'
+                        ? ArrowUp
+                        : Wind
+                "
+              />
+            </b>
           </div>
         </div>
         <div class="exercise-progress">
           <span :style="{ width: (100 * position) / total + '%' }"></span>
         </div>
-        <p class="exercise-time">
-          {{ Math.floor(position / 1000) }} / {{ Math.round(total / 1000) }} 秒 ·
-          {{
-            status === 'paused'
-              ? '已暂停'
-              : status === 'completed'
-                ? '完成'
-                : phase === 'prepare'
-                  ? '准备'
-                  : phase === 'finish'
-                    ? '收尾'
-                    : '跟练'
-          }}
-        </p>
-      </section>
-      <section class="exercise-controls">
-        <h3>{{ selected.action.name }}</h3>
-        <p>{{ selected.action.instruction }}</p>
-        <p class="exercise-hint">{{ selected.action.hint }}<br />不舒服就停下，不必追求幅度。</p>
-        <div class="exercise-buttons">
-          <button v-if="status !== 'running'" class="primary" :disabled="busy" @click="start">
-            <Play />{{ status === 'paused' ? '继续' : '开始这一轮' }}</button
-          ><button v-else class="primary" @click="pause"><Pause />暂停</button
-          ><button
-            class="secondary"
-            :disabled="busy"
-            @click="
-              choose(
-                config.actions[
-                  (config.actions.findIndex((a) => a.id === actionId) + 1) % config.actions.length
-                ].id,
-              )
-            "
+        <div class="exercise-time" :aria-label="phase === 'prepare' ? '预拍倒数' : '剩余秒数'">
+          <b>{{ status === 'completed' ? '✓' : status === 'paused' ? 'Ⅱ' : countdown }}</b><span
+            v-if="phase !== 'prepare'"
+            >/ {{ Math.round(total / 1000) }}</span
           >
-            <Shuffle />换动作</button
-          ><button class="secondary" :disabled="busy" @click="end">提前结束</button>
         </div>
-        <button class="exercise-mute secondary" :aria-pressed="muted" @click="toggleBeat">
-          <VolumeX v-if="muted" /><Volume2 v-else />{{ muted ? '节拍静音' : '节拍已开启' }}
-        </button>
-        <label
-          >页面布局<select v-model="page">
-            <option v-for="p in config.pages" :key="p.id" :value="p.id">{{ p.name }}</option>
-          </select></label
-        >
-        <p class="exercise-today">
-          今天已完整陪练 <strong>{{ today }}</strong> 次
-        </p>
-        <p role="status">{{ message }}</p>
-        <button v-if="recoveryPending" :disabled="busy" class="primary" @click="recoverPending">
-          重试核对旧记录
-        </button>
-        <button v-else-if="draft.pending" :disabled="busy" class="primary" @click="save">重试保存</button>
-        <label class="exercise-setting"
-          ><input
-            type="checkbox"
-            :checked="enabled"
-            @change="preferences"
-          />每45分钟活跃时间邀请动一动</label
-        ><small>只在完整跟练并播放完收尾后记一次；不结算经验。</small>
       </section>
-    </div>
+      <section v-if="status === 'completed'" class="exercise-completion" aria-live="polite">
+        <Check />
+        <div>
+          <b>本次 {{ durationLabel(session?.completion()?.duration ?? total) }}</b
+          ><span>{{ draft.pending || busy ? '待保存' : message === '已记录' ? '已记录' : '' }}</span>
+        </div>
+        <button class="secondary" aria-label="查看本次和今日记录" @click="showHistory">
+          <History />{{ today }} 次 · {{ durationLabel(todayDuration) }}
+        </button>
+      </section>
+      <footer class="exercise-buttons">
+        <button
+          v-if="status !== 'running'"
+          class="primary exercise-play"
+          :aria-label="status === 'paused' ? '继续' : '开始这一轮'"
+          :disabled="busy || recoveryPending || draft.locked"
+          @click="start"
+        >
+          <Play />
+        </button>
+        <button v-else class="primary exercise-play" aria-label="暂停" @click="pause"><Pause /></button>
+        <button
+          class="secondary"
+          aria-label="换动作"
+          :disabled="busy"
+          @click="
+            choose(
+              config.actions[
+                (config.actions.findIndex((a) => a.id === actionId) + 1) % config.actions.length
+              ].id,
+            )
+          "
+        >
+          <Shuffle />
+        </button>
+        <button class="secondary" aria-label="提前结束" :disabled="busy" @click="end"><Square /></button>
+        <button
+          class="secondary exercise-mute"
+          :aria-label="muted ? '开启音乐' : '静音音乐'"
+          :aria-pressed="muted"
+          @click="toggleBeat"
+        >
+          <VolumeX v-if="muted" /><Volume2 v-else />
+        </button>
+      </footer>
+    </template>
+    <section v-if="settingsOpen" class="exercise-settings">
+      <label
+        >布局<select v-model="page">
+          <option v-for="p in config.pages" :key="p.id" :value="p.id">{{ p.name }}</option>
+        </select></label
+      >
+      <label><input type="checkbox" :checked="enabled" @change="preferences" />45分钟提醒</label>
+    </section>
+    <p v-if="message && status !== 'running'" role="status" class="exercise-message">{{ message }}</p>
+    <button v-if="recoveryPending" :disabled="busy" class="primary" @click="recoverPending">
+      重试核对旧记录
+    </button>
+    <button v-else-if="draft.pending" :disabled="busy" class="primary" @click="save">重试保存</button>
   </dialog>
 </template>
 <style scoped>
 .exercise-panel {
-  width: min(880px, calc(100vw - 24px));
+  width: min(760px, calc(100vw - 20px));
   max-width: none;
   max-height: calc(100dvh - 24px);
   padding: 24px;
@@ -553,236 +691,492 @@ defineExpose({ open, applyConfig })
   overflow: auto;
 }
 .exercise-panel::backdrop {
-  background: #45594170;
+  background: #334d4570;
   backdrop-filter: blur(5px);
 }
 .exercise-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
   position: static;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 .exercise-heading h2 {
-  margin: 4px 0;
+  font-size: 21px;
+  margin: 0;
 }
-.exercise-heading button {
-  width: 28px;
-  height: 28px;
+.exercise-header-actions {
+  display: flex;
+  gap: 5px;
 }
-.exercise-intro {
+.exercise-panel button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.exercise-panel button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+.exercise-header-actions button {
+  width: 40px;
+  height: 40px;
+  background: transparent;
+  border: 0;
+  border-radius: 12px;
+}
+.exercise-panel svg {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+.exercise-panel button:focus-visible {
+  outline: 3px solid #71a061;
+  outline-offset: 3px;
+}
+.exercise-record-banner {
+  width: 100%;
+  padding: 12px 16px;
+  margin: 16px 0 12px;
+  border: 1px solid #cbdab6;
+  border-radius: 14px;
+  background: #e5edd7;
+  color: #4f6941;
   font-size: 14px;
-  color: #88745b;
+}
+.exercise-record-banner strong {
+  font-size: 27px;
+  line-height: 1;
+}
+.exercise-record-banner time {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.exercise-record-banner > svg:last-child {
+  width: 18px;
+  opacity: 0.65;
 }
 .exercise-tabs {
   position: static !important;
-  left: auto !important;
-  bottom: auto !important;
   transform: none !important;
-  width: auto !important;
   display: flex;
-  gap: 8px;
-  margin: 18px 0;
-  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 12px;
+  width: auto !important;
 }
 .exercise-tabs button {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 10px 14px;
-  border: 2px solid #e9ddbd;
+  flex: 1;
+  border: 2px solid #e7dabc;
+  background: #f4edda;
+  padding: 10px 12px;
   border-radius: 14px;
-  background: #f5edcf;
-  font-size: 14px;
+  font-weight: 700;
 }
 .exercise-tabs button[aria-pressed='true'] {
-  background: #dceacb;
-  border-color: #80a964;
+  border-color: #82a86b;
+  background: #dfebce;
 }
-.exercise-tabs svg,
-.exercise-buttons svg,
-.exercise-mute svg {
-  width: 18px;
-  height: 18px;
+.exercise-tabs button[data-kind='hands'][aria-pressed='true'] {
+  border-color: #c49958;
+  background: #f3dfb2;
 }
-.exercise-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(220px, 1fr);
-  gap: 24px;
+.exercise-tabs button[data-kind='breath'][aria-pressed='true'] {
+  border-color: #b99fa2;
+  background: #f1dfe1;
 }
 .exercise-stage {
-  border: 2px solid #e9ddbd;
-  border-radius: 18px;
-  background: #f5f0d9;
-  padding: 14px;
-  min-width: 0;
+  --impact: 0;
+  position: relative;
+  overflow: hidden;
+  border: 2px solid #e7ddbe;
+  border-radius: 20px;
+  background: #f4efd8;
+  padding: 18px 24px 12px;
+  isolation: isolate;
+}
+.exercise-action-name {
+  text-align: center;
+  font-size: 26px;
+  line-height: 1;
+  margin: 6px 0 0;
+  letter-spacing: 0.15em;
 }
 .exercise-companion {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
+  position: absolute;
+  right: 12px;
+  top: 8px;
+  z-index: 2;
 }
 .exercise-companion i {
-  width: 84px;
-  height: 84px;
-  flex-shrink: 0;
+  display: block;
+  width: 70px;
+  height: 70px;
   background-size: 800% 600%;
   image-rendering: pixelated;
 }
-.exercise-companion .moving {
-  animation: companion-step 0.8s steps(8) infinite;
-}
 .exercise-demo {
   position: relative;
-  height: 220px;
+  height: 260px;
   display: grid;
   place-items: center;
+  --cue-color: #8eb467;
 }
 .exercise-demo img {
-  width: 100%;
-  height: 220px;
+  width: min(100%, 400px);
+  height: 260px;
   object-fit: contain;
-  z-index: 1;
+  z-index: 2;
+  transform: translateY(calc(var(--impact) * -3px))
+    scale(calc(1 + var(--impact) * 0.055), calc(1 - var(--impact) * 0.08));
+  filter: drop-shadow(0 calc(5px + var(--impact) * 5px) 4px #6b5a3433);
 }
-.exercise-sides {
+.exercise-aura {
   position: absolute;
-  bottom: 4px;
-  font-size: 12px;
+  width: 230px;
+  height: 200px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #dfebcba0, transparent 70%);
+  transform: scale(calc(1 + var(--impact) * 0.12));
+  z-index: 0;
+}
+.exercise-stage[data-lane='right'] .exercise-demo {
+  --cue-color: #dcaf63;
+}
+.exercise-stage[data-renderer='hands'] .exercise-demo {
+  --cue-color: #d1a35d;
+}
+.exercise-stage[data-renderer='breath'] .exercise-demo {
+  --cue-color: #bb8f9f;
+}
+.exercise-stage[data-renderer='breath'] .exercise-aura {
+  background: radial-gradient(ellipse, #edc9d4, transparent 70%);
+  opacity: calc(0.3 + var(--breath) * 0.7);
+  transform: scale(calc(0.9 + var(--breath) * 0.3));
+}
+.exercise-impact-ring {
+  position: absolute;
+  width: 190px;
+  height: 150px;
+  border: 3px solid var(--cue-color);
+  border-radius: 50%;
+  opacity: calc(var(--impact) * 0.7);
+  transform: scale(calc(1.45 - var(--impact) * 0.4));
+  box-shadow:
+    inset 0 0 0 3px #fff7,
+    0 0 0 5px #fff4;
+}
+.exercise-stage[data-renderer='breath'] .exercise-impact-ring {
+  opacity: calc(var(--impact) * 0.25);
+}
+.exercise-sparks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.exercise-sparks i {
+  position: absolute;
+  left: 50%;
+  top: 55%;
+  width: 5px;
+  height: 5px;
+  background: var(--cue-color);
+  border-radius: 2px;
+  opacity: calc(var(--impact) * 0.8);
+  transform: rotate(calc(var(--n) * 60deg)) translateX(calc(105px + (1 - var(--impact)) * 25px))
+    rotate(45deg);
+}
+.exercise-stage[data-renderer='breath'] .exercise-sparks {
+  display: none;
+}
+.exercise-feet-targets {
+  position: absolute;
+  bottom: 12px;
+  display: flex;
+  gap: 100px;
+  z-index: 3;
+}
+.exercise-feet-targets span {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid #aac487;
+  color: #6c9054;
+  background: #e8edcf;
+}
+.exercise-feet-targets span:last-child {
+  border-color: #dfbd7d;
+  color: #b3843e;
+  background: #f2e3bd;
+}
+.exercise-feet-targets .lit {
+  box-shadow: 0 0 0 4px #fff9;
+  transform: scale(1.14);
+}
+.exercise-feet-targets svg {
+  width: 18px;
+  height: 18px;
 }
 .breath-ring {
   position: absolute;
-  border: 3px dashed #9bb77d;
+  width: 190px;
+  height: 190px;
+  border: 3px solid #c3a3ad;
   border-radius: 50%;
-  width: 180px;
-  height: 180px;
-  opacity: 0.6;
+  opacity: calc(0.25 + var(--breath) * 0.5);
+  box-shadow:
+    0 0 0 8px #f2dfe366,
+    inset 0 0 0 7px #fff6;
 }
 .exercise-fallback {
-  text-align: center;
-}
-.exercise-fallback svg {
-  width: 90px;
-  height: 90px;
-  margin: auto;
+  width: 100px !important;
+  height: 100px !important;
 }
 .exercise-tracks {
-  margin-top: 12px;
+  background: #e8dec1;
+  border-radius: 14px;
   overflow: hidden;
-  border-radius: 10px;
-  background: #e7ddbd;
+  border: 1px solid #d7c69e;
 }
 .exercise-lane {
-  height: 42px;
+  height: 46px;
   position: relative;
-  border-bottom: 1px dashed #b8a782;
+  overflow: hidden;
+  background: linear-gradient(90deg, #e4e9cb 20%, #f4e8ca 20.3%, #ece2c5 100%);
 }
-.exercise-lane small {
-  position: absolute;
-  left: 3px;
-  top: 12px;
-  font-size: 10px;
+.exercise-lane + .exercise-lane {
+  border-top: 1px dashed #c2b18c;
+}
+.exercise-lane[data-lane='right'] {
+  background: linear-gradient(90deg, #ecd9b4 20%, #f5e8c8 20.3%, #ece2c5 100%);
 }
 .exercise-line {
   position: absolute;
   left: 20%;
   top: 0;
   bottom: 0;
-  width: 3px;
-  background: #78a364;
+  width: 4px;
+  transform: translateX(-50%);
+  background: #829c60;
+  z-index: 1;
+}
+.exercise-line svg {
+  position: absolute;
+  left: -17px;
+  top: 5px;
+  border: 2px solid #718b56;
+  background: #eff5dc;
+  border-radius: 50%;
+  width: 38px;
+  height: 36px;
+  padding: 7px;
+  color: #65834a;
+}
+.exercise-lane[data-lane='right'] .exercise-line {
+  background: #b78f50;
+}
+.exercise-lane[data-lane='right'] .exercise-line svg {
+  border-color: #bf9c64;
+  background: #fff0cb;
+  color: #a47a38;
 }
 .exercise-lane b {
   position: absolute;
-  top: 5px;
+  top: 6px;
   transform: translateX(-50%);
-  width: 30px;
-  height: 30px;
-  padding: 5px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
   border-radius: 9px;
-  background: #fffbea;
-  box-shadow: 0 2px 0 #bfa373;
+  background: #f9ffed;
+  border: 2px solid #8fa974;
+  color: #60854b;
+  box-shadow: 0 3px 0 #94a370;
+}
+.exercise-lane b[data-strong='true'] {
+  border-width: 3px;
+}
+.exercise-lane[data-lane='right'] b,
+.exercise-lane b[data-pose='close'] {
+  background: #fff0cb;
+  border-color: #c8a465;
+  color: #9c743b;
+  box-shadow: 0 3px 0 #ba985e;
+}
+.exercise-lane b[data-pose='open'] {
+  border-radius: 50%;
+  background: #f3f8e5;
+}
+.exercise-lane b[data-pose='exhale'] {
+  background: #f1dfe8;
+  border-color: #c39daf;
+  color: #a7758e;
+  border-radius: 50%;
+}
+.exercise-lane b[data-pose='inhale'] {
+  border-radius: 50%;
+}
+.exercise-lane b svg {
+  width: 19px;
+  height: 19px;
+}
+.exercise-stage[data-renderer='breath'] .exercise-lane {
+  height: 52px;
 }
 .exercise-progress {
-  height: 7px;
-  background: #daceab;
-  border-radius: 8px;
+  height: 5px;
+  background: #daceac;
+  border-radius: 6px;
   overflow: hidden;
-  margin-top: 16px;
+  margin-top: 14px;
 }
 .exercise-progress span {
   display: block;
   height: 100%;
-  background: #7ca65d;
+  background: #8caa6a;
 }
 .exercise-time {
-  text-align: center;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+  margin: 6px 0 0;
+}
+.exercise-time b {
+  font-size: 25px;
+}
+.exercise-time span {
   font-size: 12px;
-  margin: 8px 0 0;
-}
-.exercise-controls h3 {
-  margin: 10px 0;
-}
-.exercise-controls p {
-  font-size: 14px;
-  line-height: 1.7;
-}
-.exercise-hint {
-  color: #877452;
+  opacity: 0.6;
 }
 .exercise-buttons {
   display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.exercise-buttons .primary {
-  flex: 1 0 100%;
-  white-space: nowrap;
-}
-.exercise-buttons .secondary {
-  flex: 1;
-}
-.exercise-setting {
-  display: flex !important;
-  align-items: center;
-  gap: 8px;
-}
-.exercise-setting input {
-  width: auto !important;
-  margin: 0;
-}
-.exercise-buttons button,
-.exercise-mute {
-  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  padding: 10px 14px !important;
+  gap: 12px;
+  padding: 18px 0 0;
 }
-.exercise-mute {
-  margin: 12px 0;
+.exercise-buttons button {
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  padding: 0 !important;
 }
-.exercise-controls label {
-  display: block;
-  font-size: 13px;
-  margin: 10px 0;
+.exercise-buttons .exercise-play {
+  width: 90px;
 }
-.exercise-controls select {
-  padding: 6px;
-  border: 1px solid #dccda9;
-  border-radius: 7px;
-  background: #fffbea;
-  color: inherit;
-  font: inherit;
-  margin-left: 8px;
+.exercise-buttons .exercise-play svg {
+  width: 27px;
+  height: 27px;
 }
-.exercise-today {
-  background: #e7edda;
-  padding: 10px;
-  border-radius: 12px;
+.exercise-completion {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 14px;
+  border: 2px solid #b6caa1;
+  background: #e8efd8;
+  border-radius: 15px;
 }
-.exercise-controls small {
+.exercise-completion > svg {
+  color: #6d9556;
+  width: 30px;
+  height: 30px;
+}
+.exercise-completion div {
+  display: grid;
+  gap: 4px;
+}
+.exercise-completion span {
   font-size: 12px;
-  color: #88745b;
-  line-height: 1.7;
+}
+.exercise-completion button {
+  margin-left: auto;
+  padding: 10px;
+}
+.exercise-settings {
+  display: flex;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding: 16px 0 0;
+  font-size: 13px;
+}
+.exercise-settings label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.exercise-settings input {
+  width: auto !important;
+}
+.exercise-settings select {
+  background: #fff9e6;
+  border: 1px solid #d4c398;
+  padding: 7px;
+  border-radius: 8px;
+  color: inherit;
+}
+.exercise-message {
+  font-size: 13px;
+  margin: 12px 0 0;
+  line-height: 1.5;
+}
+.exercise-history {
+  padding: 14px 0;
+  min-height: 250px;
+  max-height: 60dvh;
+  overflow: auto;
+}
+.exercise-history article {
+  border: 1px solid #ddcfaa;
+  border-radius: 15px;
+  padding: 16px;
+  margin-bottom: 12px;
+  background: #f6efd9;
+}
+.exercise-history h3 {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 15px;
+  margin: 0 0 16px;
+}
+.exercise-history h3 span {
+  color: #72865c;
+  font-size: 13px;
+}
+.history-action {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px dashed #ddcfaa;
+  font-size: 14px;
+}
+.history-action b {
+  flex: 1;
+}
+.history-action time {
+  font-variant-numeric: tabular-nums;
+}
+.history-empty {
+  display: grid;
+  place-items: center;
+  height: 220px;
+  color: #93a178;
+}
+.history-empty svg {
+  width: 60px;
+  height: 60px;
+}
+.history-empty b {
+  font-size: 42px;
 }
 .exercise-offer {
   position: absolute;
@@ -792,70 +1186,100 @@ defineExpose({ open, applyConfig })
   z-index: 15;
   padding: 16px;
   width: min(420px, 90vw);
-}
-.exercise-offer div {
   display: flex;
-  gap: 6px;
-  margin-top: 10px;
+  gap: 8px;
+  align-items: center;
+}
+.exercise-offer > svg {
+  width: 24px;
 }
 .exercise-offer button {
-  padding: 8px 10px;
-  font-size: 12px;
-}
-[data-layout='desk'] .exercise-controls {
-  grid-column: 1;
-  grid-row: 1;
+  padding: 9px 12px;
 }
 [data-layout='desk'] .exercise-stage {
-  grid-column: 2;
-  grid-row: 1;
+  padding-top: 36px;
 }
-[data-layout='desk'] .exercise-body {
-  grid-template-columns: minmax(220px, 1fr) minmax(0, 1.4fr);
+[data-layout='desk'] .exercise-companion {
+  left: 12px;
+  right: auto;
 }
-@keyframes companion-step {
-  to {
-    background-position-x: 114.2857%;
-  }
+[data-layout='desk'] .exercise-action-name {
+  text-align: right;
 }
-@media (max-width: 650px) {
+@media (max-width: 600px) {
   .exercise-panel {
     padding: 16px;
-    border-radius: 18px;
+    max-height: calc(100dvh - 12px);
+    border-radius: 20px;
   }
-  .exercise-body,
-  [data-layout='desk'] .exercise-body {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
+  .exercise-heading h2 {
+    font-size: 18px;
   }
-  .exercise-tabs {
-    gap: 5px;
+  .exercise-header-actions button {
+    width: 36px;
+    height: 38px;
   }
-  .exercise-tabs button {
-    padding: 8px;
-    font-size: 12px;
+  .exercise-record-banner {
+    margin: 12px 0;
+    padding: 10px 12px;
+  }
+  .exercise-stage {
+    padding: 14px 12px 8px;
   }
   .exercise-demo,
   .exercise-demo img {
-    height: 180px;
+    height: 220px;
   }
   .exercise-companion i {
-    width: 60px;
-    height: 60px;
+    width: 56px;
+    height: 56px;
   }
-  .exercise-controls h3 {
-    margin-top: 0;
+  .exercise-action-name {
+    font-size: 23px;
   }
-  .exercise-controls p {
-    margin: 8px 0;
+  .exercise-tabs {
+    gap: 7px;
   }
-  .exercise-setting {
-    display: flex !important;
-    align-items: center;
+  .exercise-tabs button {
+    padding: 10px 8px;
   }
-  .exercise-panel small {
-    font-size: 11px;
+  .exercise-feet-targets {
+    gap: 80px;
+  }
+  .exercise-completion {
+    gap: 8px;
+    padding: 10px;
+  }
+  .exercise-completion b {
+    font-size: 13px;
+  }
+  .exercise-completion button {
+    font-size: 12px;
+    padding: 8px;
+  }
+  .exercise-history article {
+    padding: 12px;
+  }
+  .history-action {
+    gap: 8px;
+    font-size: 12px;
+  }
+  .exercise-history h3 {
+    font-size: 13px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .exercise-sparks {
+    display: none;
+  }
+  .exercise-demo img {
+    transform: none;
+  }
+  .exercise-impact-ring {
+    transform: none;
+  }
+  .exercise-feet-targets .lit {
+    transform: none;
   }
 }
 </style>

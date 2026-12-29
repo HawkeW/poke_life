@@ -1,6 +1,7 @@
 import type { Snapshot, Skill } from '@poke-life/contracts'
 export * from './exercise'
 export * from './exercise-draft'
+export * from './exercise-feedback'
 export { morningExerciseConfig } from './exercise-example'
 export const goal = 8
 export const waterXP = 5

@@ -37,6 +37,14 @@ export const exerciseConfigSchema = z
           icon: z.enum(['feet', 'hands', 'breath']),
           art: id,
           chart: id,
+          music: z
+            .strictObject({
+              src: z.string().regex(/^\/exercise\/[a-z0-9-]+\.wav$/),
+              bpm: z.number().min(40).max(160),
+              offset: z.number().nonnegative(),
+              length: z.number().positive().max(180),
+            })
+            .optional(),
         }),
       )
       .min(1),

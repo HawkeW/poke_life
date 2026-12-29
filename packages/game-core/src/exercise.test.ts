@@ -3,13 +3,24 @@ import { ExerciseSession, exerciseConfig, exerciseChart, exercisePose } from './
 import { morningExerciseConfig } from './exercise-example'
 import { exerciseConfigSchema } from '@poke-life/contracts'
 const make = () =>
-  new ExerciseSession(exerciseConfig.charts[0], {
-    session: '9ba4cb82-29c9-4ad7-8737-d1be23d2bddd',
-    action: 'toe-taps',
-    label: '勾脚尖',
-    day: '2026-12-29',
-    duration: 26000,
-  })
+  new ExerciseSession(
+    {
+      ...exerciseConfig.charts[0],
+      bpm: 72,
+      beats: 8,
+      loops: 3,
+      prepare: 3,
+      finish: 3,
+      events: exerciseConfig.charts[0].events.filter((event) => event.beat < 8),
+    },
+    {
+      session: '9ba4cb82-29c9-4ad7-8737-d1be23d2bddd',
+      action: 'toe-taps',
+      label: '勾脚尖',
+      day: '2026-12-29',
+      duration: 26000,
+    },
+  )
 describe('陪练公开会话与配置', () => {
   it('姿势相位来自相邻谱面拍点而非固定四拍', () => {
     const chart = {
@@ -55,8 +66,10 @@ describe('陪练公开会话与配置', () => {
       action: c.defaultAction,
     })
     extended.start()
-    extended.advance(23143)
-    expect(extended.completion()?.duration).toBe(23143)
+    extended.advance(26606)
+    expect(extended.completion()).toBeUndefined()
+    extended.advance(1)
+    expect(extended.completion()?.duration).toBe(26607)
     expect(extended.completion()?.action).toBe('gentle-hands')
     c.actions[3].chart = 'missing'
     expect(exerciseConfigSchema.safeParse(c).success).toBe(false)

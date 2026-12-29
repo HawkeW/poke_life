@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
 import { createCompanion, greeting } from './companion'
-import { MoonStar, Play } from 'lucide-vue-next'
+import { MoonStar, Play, Footprints } from 'lucide-vue-next'
 import { dateKey, goal } from '@poke-life/game-core'
 import {
   onTaskCompleted,
@@ -11,6 +11,8 @@ import {
   snooze,
   startRest,
   readCups,
+  readLife,
+  onTasksSynced,
   drink,
   onWater,
   onWaterSynced,
@@ -21,6 +23,7 @@ import {
 } from '../../services/native'
 
 const cups = ref(0)
+const exerciseCount = ref(0)
 const {
   pose,
   reminder,
@@ -101,15 +104,17 @@ async function refresh() {
   const request = ++revision
   try {
     const today = dateKey()
-    const count = await readCups(today)
+    const [count, snapshot] = await Promise.all([readCups(today), readLife()])
     if (request !== revision) return
     day = today
     cups.value = count
+    exerciseCount.value = snapshot.tasks.filter((task) => task.exercise && task.done === today).length
   } catch {
     react('无法读取本机存档')
   }
 }
 const listeners = [
+  onTasksSynced(refresh),
   onWaterSynced(refresh),
   onTaskCompleted(celebrate),
   onSyncFeedback(respond),
@@ -195,6 +200,13 @@ onUnmounted(() => {
         <path d="M9 21v-7h6v7" fill="#579684" />
       </svg>
     </button>
-    <button id="exercise" @click="exercise" title="节奏陪练" aria-label="打开节奏陪练">动一动</button>
+    <button
+      id="exercise"
+      @click="exercise"
+      title="运动与今日记录"
+      :aria-label="`打开运动，今日${exerciseCount}次`"
+    >
+      <Footprints />{{ exerciseCount }}
+    </button>
   </div>
 </template>
