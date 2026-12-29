@@ -1,8 +1,17 @@
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted, shallowRef } from 'vue'
+import { computed, ref, onMounted, onUnmounted, shallowRef, reactive } from 'vue'
 import { X, Volume2, VolumeX, Footprints, Hand, Wind, Shuffle, Pause, Play } from 'lucide-vue-next'
 import { ExerciseSession, exerciseConfig, exerciseChart, exercisePose, dateKey } from '@poke-life/game-core'
-import { exerciseConfigSchema, exerciseRecordSchema, type ExerciseConfig } from '@poke-life/contracts'
+import {
+  exerciseConfigSchema,
+  exerciseRecordSchema,
+  exerciseCompletionSchema,
+  type ExerciseConfig,
+  type ExerciseOrigin,
+} from '@poke-life/contracts'
+import { ExerciseDraft } from '@poke-life/game-core'
+const draft = reactive(new ExerciseDraft())
+let origin: ExerciseOrigin | undefined
 import * as native from '../../services/native'
 import { useLife } from '../../stores/life'
 const petImage = new URL('../pet/pet.webp', import.meta.url).href
@@ -110,6 +119,7 @@ function toggleBeat() {
   } else void audio?.suspend()
 }
 function reset() {
+  if (draft.locked) return
   session.value?.end()
   session.value = undefined
   position.value = 0
@@ -119,11 +129,11 @@ function reset() {
   failedArt.value = false
 }
 function choose(id: string) {
-  if (busy.value) return
-  if (
-    localStorage.getItem('poke-life/exercise-pending') ||
-    (session.value?.completion() && message.value.includes('重试'))
-  ) {
+  if (busy.value || draft.locked) {
+    message.value = '请先重试保存上一轮完整练习。'
+    return
+  }
+  if (localStorage.getItem('poke-life/exercise-pending')) {
     message.value = '请先重试保存上一轮完整练习。'
     return
   }
@@ -138,28 +148,35 @@ function preload() {
   }
 }
 async function save() {
+  if (busy.value || draft.busy) return
+  if (!draft.pending) {
+    const record = session.value?.completion()
+    if (record && origin) draft.capture({ version: 2, record, origin })
+  }
+  if (!draft.pending) return
   busy.value = true
   try {
-    const stored = localStorage.getItem('poke-life/exercise-pending')
-    const record = stored ? exerciseRecordSchema.parse(JSON.parse(stored)) : session.value?.completion()
-    if (!record) return
-    localStorage.setItem('poke-life/exercise-pending', JSON.stringify(record))
-    await native.completeExercise(record)
-    localStorage.removeItem('poke-life/exercise-pending')
+    await draft.save(async (value) => {
+      localStorage.setItem('poke-life/exercise-pending', JSON.stringify(value))
+      await native.completeExercise(value)
+      localStorage.removeItem('poke-life/exercise-pending')
+    })
     await life.init()
     message.value = '完整陪练已记下，今天第 ' + today.value + ' 次。'
   } catch {
-    message.value = '本次已完整结束，记录待重试。请点重试保存。'
+    message.value = draft.pending
+      ? '本次已完整结束，记录待重试。请点重试保存。'
+      : '记录已保存，界面刷新失败，请重新打开小屋。'
   } finally {
     busy.value = false
   }
 }
-function start() {
-  if (busy.value) return
-  if (
-    localStorage.getItem('poke-life/exercise-pending') ||
-    (session.value?.completion() && message.value.includes('重试'))
-  ) {
+async function start() {
+  if (busy.value || draft.locked) {
+    message.value = '请先重试保存上一轮完整练习。'
+    return
+  }
+  if (localStorage.getItem('poke-life/exercise-pending')) {
     message.value = '请先重试保存上一轮完整练习。'
     return
   }
@@ -174,13 +191,25 @@ function start() {
       label: selected.value.action.name,
       duration: Math.round(total.value),
     }
-    session.value = new ExerciseSession(selected.value.chart, r)
+    busy.value = true
+    draft.busy = true
+    try {
+      origin = await native.beginExercise(r)
+      session.value = new ExerciseSession(selected.value.chart, r)
+    } catch {
+      message.value = '练习归属读取失败，尚未开始，请重试。'
+      return
+    } finally {
+      busy.value = false
+      draft.busy = false
+    }
     position.value = 0
   }
   session.value.start()
+  if (document.hidden) session.value.pause()
   status.value = session.value.status
   last = performance.now()
-  if (!muted.value) {
+  if (!muted.value && status.value === 'running') {
     audio ??= new AudioContext()
     void audio.resume()
   }
@@ -254,7 +283,9 @@ async function postpone(skip = false) {
 async function consume() {
   try {
     enabled.value = await native.exercisePreferences()
-    if (await native.consumeExerciseOpen()) open(true)
+    if (await native.consumeExerciseOpen()) {
+      if (!dialog.value?.open) open(true)
+    }
   } catch {
     message.value = '陪练入口读取失败，请重新打开。'
   }
@@ -293,9 +324,21 @@ onMounted(async () => {
   const pending = localStorage.getItem('poke-life/exercise-pending')
   if (pending) {
     try {
-      await native.completeExercise(exerciseRecordSchema.parse(JSON.parse(pending)))
-      localStorage.removeItem('poke-life/exercise-pending')
-      await life.init()
+      const parsed = JSON.parse(pending)
+      if (parsed.version === 2) {
+        draft.capture(exerciseCompletionSchema.parse(parsed))
+        await save()
+      } else {
+        const record = exerciseRecordSchema.parse(parsed)
+        if (await native.legacyExerciseSaved(record)) {
+          localStorage.removeItem('poke-life/exercise-pending')
+        } else {
+          const prior = JSON.parse(localStorage.getItem('poke-life/exercise-legacy-pending') ?? '[]')
+          localStorage.setItem('poke-life/exercise-legacy-pending', JSON.stringify([...prior, parsed]))
+          localStorage.removeItem('poke-life/exercise-pending')
+          message.value = '旧待保存记录归属未知，已保留待人工核对，未写入或上传。'
+        }
+      }
     } catch {
       message.value = '上次完整练习记录待重试'
     }
@@ -311,11 +354,17 @@ onUnmounted(() => {
   void Promise.all(listeners).then((stops) => stops.forEach((stop) => stop()))
 })
 function applyConfig(value: unknown) {
-  const parsed = exerciseConfigSchema.parse(value)
-  reset()
-  config.value = parsed
-  page.value = parsed.defaultPage
-  actionId.value = parsed.defaultAction
+  if (busy.value || draft.locked) {
+    message.value = '请先重试保存上一轮完整练习。'
+    return false
+  }
+  return draft.change(() => {
+    const parsed = exerciseConfigSchema.parse(value)
+    reset()
+    config.value = parsed
+    page.value = parsed.defaultPage
+    actionId.value = parsed.defaultAction
+  })
 }
 defineExpose({ open, applyConfig })
 </script>
@@ -457,7 +506,7 @@ defineExpose({ open, applyConfig })
           今天已完整陪练 <strong>{{ today }}</strong> 次
         </p>
         <p role="status">{{ message }}</p>
-        <button v-if="message.includes('重试')" class="primary" @click="save">重试保存</button>
+        <button v-if="draft.pending" :disabled="busy" class="primary" @click="save">重试保存</button>
         <label class="exercise-setting"
           ><input
             type="checkbox"

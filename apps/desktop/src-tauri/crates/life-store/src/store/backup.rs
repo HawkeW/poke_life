@@ -1,6 +1,7 @@
 use super::*;
 use rusqlite::{OpenFlags, MAIN_DB};
-const WORLD_KEYS: [&str; 6] = [
+const WORLD_KEYS: [&str; 7] = [
+    "exerciseScope",
     "binding",
     "syncGift",
     "legacyGift",
@@ -396,7 +397,7 @@ impl Store {
             }
         }
         candidate.update(|_,db| {
-            db.execute("DELETE FROM device WHERE key NOT IN ('binding','syncGift','legacyGift','taskConfirmed','taskProjected','cli')",[]).map_err(err)?;
+            db.execute("DELETE FROM device WHERE key NOT IN ('binding','syncGift','legacyGift','taskConfirmed','taskProjected','cli','exerciseScope')",[]).map_err(err)?;
             for (key,value) in preferences {db.execute("INSERT INTO device VALUES(?,?)",params![key,value]).map_err(err)?;}
             db.execute("DELETE FROM device WHERE key='binding'",[]).map_err(err)?;
             if let Some(binding)=imported {db.execute("INSERT INTO device VALUES('binding',?)",[json!(binding).to_string()]).map_err(err)?;}

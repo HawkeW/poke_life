@@ -195,6 +195,9 @@ pub(super) fn queue(
     }
     let old = data["tasks"].as_array().ok_or("无效任务列表")?;
     for task in tasks {
+        if task["exerciseLocal"] == true {
+            continue;
+        }
         let id = task["id"].as_str().ok_or("无效任务标识")?.to_owned();
         let previous = old.iter().find(|t| t["id"] == id);
         if let Some(previous) = previous {

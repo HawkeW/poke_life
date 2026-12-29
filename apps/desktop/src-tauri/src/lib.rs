@@ -26,6 +26,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             sync::sync_status,
             exercise::exercise_complete,
+            exercise::exercise_begin,
+            exercise::exercise_legacy_saved,
             exercise::exercise_preferences,
             exercise::exercise_consume_open,
             exercise::exercise_rest,
@@ -55,6 +57,8 @@ pub fn run() {
         }))
         .invoke_handler(tauri::generate_handler![
             exercise::exercise_open,
+            exercise::exercise_begin,
+            exercise::exercise_legacy_saved,
             exercise::exercise_complete,
             exercise::exercise_preferences,
             exercise::exercise_consume_open,

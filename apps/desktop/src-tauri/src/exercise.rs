@@ -2,8 +2,20 @@ use crate::store::{ExerciseRecord, Result, Store};
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager};
 #[tauri::command]
-pub fn exercise_complete(app: AppHandle, record: ExerciseRecord) -> Result<()> {
-    app.state::<Store>().record_exercise(record)?;
+pub fn exercise_begin(app: AppHandle, record: ExerciseRecord) -> Result<serde_json::Value> {
+    app.state::<Store>().begin_exercise(record)
+}
+#[tauri::command]
+pub fn exercise_legacy_saved(app: AppHandle, record: ExerciseRecord) -> Result<bool> {
+    app.state::<Store>().exercise_already_saved(&record)
+}
+#[tauri::command]
+pub fn exercise_complete(
+    app: AppHandle,
+    record: ExerciseRecord,
+    origin: serde_json::Value,
+) -> Result<()> {
+    app.state::<Store>().record_exercise(record, origin)?;
     crate::sync::wake(&app);
     let _ = app.emit("tasks-synced", ());
     Ok(())
@@ -22,12 +34,7 @@ pub fn exercise_preferences(app: AppHandle, enabled: Option<bool>) -> Result<boo
 }
 #[tauri::command]
 pub fn exercise_consume_open(app: AppHandle) -> Result<bool> {
-    let store = app.state::<Store>();
-    let pending = store.device("exercise_open")? == Some(json!(true));
-    if pending {
-        store.set_device("exercise_open", json!(false))?;
-    }
-    Ok(pending)
+    app.state::<Store>().consume_exercise_open()
 }
 #[cfg(desktop)]
 #[tauri::command]

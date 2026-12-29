@@ -1,7 +1,19 @@
 import { invoke } from '@tauri-apps/api/core'
-import { exerciseRecordSchema, type ExerciseRecord } from '@poke-life/contracts'
-export const completeExercise = (record: ExerciseRecord) =>
-  invoke<void>('exercise_complete', { record: exerciseRecordSchema.parse(record) })
+import {
+  exerciseRecordSchema,
+  exerciseOriginSchema,
+  exerciseCompletionSchema,
+  type ExerciseRecord,
+  type ExerciseCompletion,
+} from '@poke-life/contracts'
+export const beginExercise = async (record: ExerciseRecord) =>
+  exerciseOriginSchema.parse(await invoke('exercise_begin', { record: exerciseRecordSchema.parse(record) }))
+export const legacyExerciseSaved = (record: ExerciseRecord) =>
+  invoke<boolean>('exercise_legacy_saved', { record: exerciseRecordSchema.parse(record) })
+export const completeExercise = (value: ExerciseCompletion) => {
+  const { record, origin } = exerciseCompletionSchema.parse(value)
+  return invoke<void>('exercise_complete', { record, origin })
+}
 export const exercisePreferences = (enabled?: boolean) =>
   invoke<boolean>('exercise_preferences', { enabled: enabled ?? null })
 export const openExercise = () => invoke<void>('exercise_open')

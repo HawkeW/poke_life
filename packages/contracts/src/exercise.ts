@@ -8,6 +8,17 @@ export const exerciseRecordSchema = z.strictObject({
   duration: z.number().int().min(1000).max(300000),
 })
 export type ExerciseRecord = z.infer<typeof exerciseRecordSchema>
+export const exerciseOriginSchema = z.strictObject({
+  world: z.uuid(),
+  binding: z.strictObject({ server: z.string().min(1), account: z.uuid() }).nullable(),
+})
+export const exerciseCompletionSchema = z.strictObject({
+  version: z.literal(2),
+  record: exerciseRecordSchema,
+  origin: exerciseOriginSchema,
+})
+export type ExerciseCompletion = z.infer<typeof exerciseCompletionSchema>
+export type ExerciseOrigin = z.infer<typeof exerciseOriginSchema>
 export const exerciseConfigSchema = z
   .strictObject({
     defaultPage: id,

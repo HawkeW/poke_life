@@ -1,6 +1,10 @@
 use life_store::store::{ExerciseRecord, Store};
 use life_sync::{client::Remote, Login};
 use uuid::Uuid;
+fn persist(store: &Store, value: ExerciseRecord) {
+    let origin = store.begin_exercise(value.clone()).unwrap();
+    store.record_exercise(value, origin).unwrap();
+}
 #[tokio::test]
 async fn exercise_records_survive_reopen_lost_response_and_two_devices_without_rewards() {
     let dir = tempfile::tempdir().unwrap();
@@ -26,14 +30,16 @@ async fn exercise_records_survive_reopen_lost_response_and_two_devices_without_r
     let a_path = dir.path().join("a.db");
     let a = Store::open(&a_path).unwrap();
     a.water("legacy", "2026-12-28", 1).unwrap();
-    a.record_exercise(ExerciseRecord {
-        session: Uuid::new_v4(),
-        action: "hand-flow".into(),
-        label: "绑定前练习".into(),
-        day: "2026-12-28".parse().unwrap(),
-        duration: 30000,
-    })
-    .unwrap();
+    persist(
+        &a,
+        ExerciseRecord {
+            session: Uuid::new_v4(),
+            action: "hand-flow".into(),
+            label: "绑定前练习".into(),
+            day: "2026-12-28".parse().unwrap(),
+            duration: 30000,
+        },
+    );
     let original = a.snapshot().unwrap();
     a.bind(url.clone(), sa.clone()).unwrap();
     let b = Store::open(&dir.path().join("b.db")).unwrap();
@@ -45,8 +51,8 @@ async fn exercise_records_survive_reopen_lost_response_and_two_devices_without_r
         day: "2026-12-29".parse().unwrap(),
         duration: 26000,
     };
-    a.record_exercise(record.clone()).unwrap();
-    a.record_exercise(record.clone()).unwrap();
+    persist(&a, record.clone());
+    persist(&a, record.clone());
     let backup = dir.path().join("exercise-backup.sqlite3");
     a.backup(&backup).unwrap();
     let restored = Store::open(&dir.path().join("restored.db")).unwrap();
@@ -57,13 +63,15 @@ async fn exercise_records_survive_reopen_lost_response_and_two_devices_without_r
     );
     let mut conflict = record.clone();
     conflict.action = "hand-flow".into();
-    assert!(a.record_exercise(conflict).is_err());
+    assert!(a
+        .record_exercise(conflict, a.begin_exercise(record.clone()).unwrap())
+        .is_err());
     api.exchange_tasks(&sa.token, &a.task_batch().unwrap())
         .await
         .unwrap();
     drop(a);
     let a = Store::open(&a_path).unwrap();
-    a.record_exercise(record.clone()).unwrap();
+    persist(&a, record.clone());
     life_store::sync::synchronize(&a).await.unwrap();
     life_store::sync::synchronize(&b).await.unwrap();
     life_store::sync::synchronize(&a).await.unwrap();

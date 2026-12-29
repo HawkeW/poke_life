@@ -50,7 +50,7 @@ cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml -p life-se
 
 ## 本轮验证与体验
 
-本机隔离浏览器入口：http://127.0.0.1:5189/ 。这是正式前端加独立浏览器数据夹具，
+本机隔离浏览器入口：http://127.0.0.1:5190/ 。这是正式前端加独立浏览器数据夹具，
 不会写真实存档，首次练习完成后刷新仍保留该浏览器的隔离记录；不是原生存储验收。
 Windows流程实测使用`.local-tools/poke-life-exercise-qa.exe`；最新源码构建另外保留为
 `.local-tools/poke-life-exercise-qa-latest.exe`，先退出已运行的隔离测试实例再打开，避免
@@ -76,3 +76,51 @@ Android真机、真实系统后台切换、持续45分钟真实计时及真人�
 最终检查：前端29项、Rust workspace37项全部通过且无跳过，类型检查、ESLint、fmt、
 Clippy（all-targets，警告视为错误）、Prettier、生产前端构建及独立标识Windows原生debug
 构建通过。构建保留既有的大包体及Zod注释警告。未构建或安装Android本轮APK，未推送或发布。
+
+## 归属与待存复审修复
+
+3bd8dfd隔离复现：未绑定时生成完成记录、IPC尚未写入就失败，绑定后再调用旧保存接口，
+待上传从期望0变为2（创建、完成）。复现位于保留的旧版稀疏工作树
+`.local-tools/exercise-review-repro`，测试名为
+`unbound_completion_failed_before_ipc_then_bound_retry_must_stay_local`。
+
+新实现开始前由原生事务预留归属及记录，v2待存包只包含世界UUID、账号UUID/服务地址和
+记录，不含密码或令牌。为了在完成时IPC不可用时仍有可靠归属，一轮练习保守地冻结
+开始时的世界与绑定：未绑定开始的练习，即使随后绑定，也只在原世界本机计一次。
+当前世界或已绑定身份不符时原生事务拒绝写入。绑定前记录显式标记本机历史，进入
+当前已绑定存档后仍不进入任务上传队列；正常绑定后开始的新练习继续复用任务同步。
+
+旧无归属待存记录：原生同ID同内容已存在时仅确认，不重复写；未找到时保留到
+`poke-life/exercise-legacy-pending`隔离区，不按当前账号补记。需人工核对原始归属再决定
+恢复路径，不能通过重新预留到当前账号来补传。v2归属不匹配则继续保留待存包并拒绝保存。
+恢复另一个世界的备份会替换归属信息，不能把原世界的待存意图写进恢复后的世界。
+
+配置切换、换动作和新开一轮共用待存锁，不再依赖提示文案判断是否有意图。保存失败、
+包括localStorage不可写时，完整意图仍在内存，不可被配置切换重置；重试使用相同ID、
+记录和归属。若浏览器存储与原生IPC同时不可用且进程被终止，无法从内存恢复完整结束
+事实，不承诺此时自动补记；保留原生预留也不会把未完成练习自动算作完成。
+入口消费已原子化，8个并发消费者仅一个取到true；面板已打开时后续入口不重置当前一轮。
+
+复验命令：
+
+```sh
+pnpm check
+cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml -p life-server --test exercise_origin --test exercise
+cargo test --workspace --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
+```
+
+新增5项原生回归覆盖失败后绑定重试与数据库重开、本机只计一次且上传为0、世界/账号/
+篡改归属拒绝、旧待存仅确认已提交、备份换世界和8消费者竞争。原有真实回环同步测试
+继续覆盖绑定后的正常同步、响应丢失及两端去重。浏览器组件用真实4秒配置播放完成，
+注入存储与IPC失败后applyConfig返回false，恢复后原记录重试一次成功，才允许切布局。
+旧待存的浏览器启动迁移验证两条路径均没有调用完成写入；截图为
+`.local-tools/exercise-review-retry.png`，没有操作真实存档。
+
+本轮最终复验：`pnpm check` 的12个测试文件、30项测试全部通过，无跳过；Rust workspace
+42项测试通过，无跳过，fmt、Clippy（all-targets、警告视为错误）通过。生产前端和隔离标识的
+Windows Tauri debug/no-bundle 构建通过，仍有既有大包体与Zod注释构建警告。
+浏览器重载回归先让完整播放后的存储和IPC失败，再恢复存储保留v2待存包，重载页面后使用
+原record/origin重试，确认只计一次；结果保存在`exercise-review-reload-result.json`。
+该结果与`exercise-review-browser-result.json`均位于`.local-tools/`，属于浏览器桥接夹具验证，
+原生归属、事务、数据库重开和同步结论来自上述Rust隔离数据库与真实回环服务测试。
+5190夹具支持新增归属接口，旧5189夹具不再作为本轮体验入口；本轮未重新进行完整原生UI现场验收。
