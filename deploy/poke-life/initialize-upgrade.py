@@ -56,7 +56,7 @@ def main():
         if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
             raise ValueError('reviewed root-owned installer source required')
         files[PARENT / name] = (origin.read_bytes(), 0o700 if name.endswith('.sh') else 0o600)
-    files[HOME / '.ssh' / 'authorized_keys'] = (key.encode(), 0o600)
+    files[HOME / '.ssh' / 'authorized_keys'] = (key.encode(), 0o644)
     files[Path('/etc/sudoers.d/poke-life-upgrade')] = (POLICY.encode(), 0o440)
     for path, (content, mode) in files.items():
         existing_file(path, content, mode)
@@ -79,7 +79,7 @@ def main():
             raise ValueError('existing traversal group conflict')
     except KeyError:
         group = None
-    directories = [(Path('/opt'), 0o755), (HOME, 0o755), (HOME / '.ssh', 0o700)]
+    directories = [(Path('/opt'), 0o755), (HOME, 0o755), (HOME / '.ssh', 0o755)]
     for path, mode in directories:
         if path.exists() or path.is_symlink():
             info = path.lstat()
