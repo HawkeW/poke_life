@@ -96,7 +96,7 @@ pnpm check
 
 Python 测试用临时目录、真实 SQLite 验证与 mock 命令，不连接生产；覆盖成功、校验/镜像身份失败、备份失败、兼容性未知阻断、重建失败、健康/授权验收异常、兼容恢复及恢复失败，并验证两次重建分别生成 unit。Windows 下 O_NOFOLLOW/flock 是 Linux 集成边界，测试不声称覆盖其内核行为；真实 Podman/systemd、SSH 权限、TLS WebSocket 和旧数据迁移必须在隔离 Linux 主机演练后才准许配置生产审批。
 
-**Isolated server upgrade acceptance** 手动工作流只运行在一次性的 GitHub-hosted Ubuntu runner，不绑定 production environment，不读取任何生产 secrets。入口 `linux_acceptance.py --isolated-runner` 与子进程 launcher 均检查 root、GITHUB_ACTIONS 与 github-hosted 标记；**不要在现有服务器执行或伪造标记**。该工作流尚未触发，下面是可执行的验收计划，不代表 Linux 已通过。
+**Isolated server upgrade acceptance** 手动工作流只运行在一次性的 GitHub-hosted Ubuntu runner，不绑定 production environment，不读取任何生产 secrets。入口 `linux_acceptance.py --isolated-runner` 与子进程 launcher 均检查 root、GITHUB_ACTIONS 与 github-hosted 标记；**不要在现有服务器执行或伪造标记**。2026-12-30 已在 `2650ccd` [实际运行并通过](https://github.com/HawkeW/poke_life/actions/runs/52715116624)，包括下述成功和自动回滚断言；完整证据及未覆盖项见 [验证记录](UPGRADE-VALIDATION.md)。隔离通过不等于批准生产部署。
 
 测试先用真实 Docker 构建 old/new/bad 三个合成 Python 镜像并 save，只有 old 预先 Podman load；new/bad 必须由升级入口实际验证 tar、复制到 root 私有目录并 load。种子旧容器在切换前就检查 HTTP 200/ok、config ID/版本、systemd active、当前 conmon PIDFile/MainPID，以及 192MiB/1 CPU/128 PIDs、只读根、UID/GID 10001、capability bounding/effective 均为零、no-new-privileges、回环端口、环境和数据挂载。后续成功与恢复状态重复这些检查，PIDFile 必须变化。
 
