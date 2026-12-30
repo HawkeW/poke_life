@@ -119,10 +119,17 @@ def main():
         ssh = ['ssh', '-i', str(root / 'client'), '-p', str(ssh_port), '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'UserKnownHostsFile=' + str(hosts), '-o', 'GlobalKnownHostsFile=/dev/null', user + '@127.0.0.1']
         before = snapshot([root / 'data', root / 'backups', root / 'config', installer.PARENT / 'staging'])
         command = 'sudo -n ' + str(installer.PARENT / 'preflight.sh')
+        diagnostic = run(sys.executable, '-I', '-B', '-c', 'import runpy,sys; p=sys.argv[1]; scope=runpy.run_path(p,run_name="fixture"); sys.argv=[p]; scope["main"]()', str(installer.PARENT / 'preflight.py'), check=False)
+        if diagnostic.returncode:
+            # Fixture-only exception summary; never dump locals, keys or HTTP headers.
+            print('Fixture direct preflight: ' + diagnostic.stderr.strip().splitlines()[-1], flush=True)
         for attempt in range(20):
             result = run(*ssh, command, check=False)
             if result.returncode == 0: break
-            if attempt == 19: raise AssertionError('loopback read-only preflight failed')
+            if attempt == 19:
+                login = run(*ssh, 'true', check=False)
+                print('Fixture login exit=' + str(login.returncode) + ', preflight exit=' + str(result.returncode), flush=True)
+                raise AssertionError('loopback read-only preflight failed')
             time.sleep(1)
         assert snapshot([root / 'data', root / 'backups', root / 'config', installer.PARENT / 'staging']) == before
         assert run(*ssh, 'sudo -n /usr/bin/true', check=False).returncode != 0
