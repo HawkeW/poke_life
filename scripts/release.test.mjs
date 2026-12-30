@@ -140,7 +140,7 @@ test('APK native payload must contain real little-endian 64-bit ELF for each ABI
   assert.throws(() => inspectElf(bytes, 'x86_64'))
 })
 test('certificate parsing accepts legacy and SDK 37 signer labels but rejects ambiguity', () => {
-  const digest = '65c7821a0f438d2dcf819e8ca58ef4119d5b22c19aea9338499738b21dc656d0'
+  const digest = 'b'.repeat(64)
   for (const label of ['Signer #1', 'V2 Signer:', 'V3 Signer:', 'V3.1 Signer:']) {
     assert.equal(
       certificateDigest(`Number of signers: 1\n${label} certificate SHA-256 digest: ${digest}\n`),
@@ -171,6 +171,7 @@ function artifactSet(dir) {
         commit,
         file,
         sha256: createHash('sha256').update(platform).digest('hex'),
+        ...(platform === 'android' ? { certificateSha256: 'c'.repeat(64) } : {}),
       }),
     )
   }
@@ -209,6 +210,40 @@ test('untrusted artifact manifests cannot select arbitrary filesystem assets', (
       { platform: 'android', version, sourceCommit: commit },
     ),
   )
+})
+test('CI-only verification requires protected-builder signer evidence and repository Actions', (t) => {
+  const dir = temporary(t)
+  artifactSet(dir)
+  let checked = false
+  verifyArtifacts(
+    dir,
+    version,
+    commit,
+    (_file, platform, _version, expected) => {
+      if (platform === 'android') {
+        assert(expected === 'c'.repeat(64))
+        checked = true
+      }
+    },
+    true,
+  )
+  assert(checked)
+  const file = path.join(dir, 'android.json')
+  const manifest = JSON.parse(readFileSync(file, 'utf8'))
+  delete manifest.certificateSha256
+  writeFileSync(file, JSON.stringify(manifest))
+  assert.throws(() => verifyArtifacts(dir, version, commit, () => {}, true), /protected builder/)
+  const result = spawnSync(
+    process.execPath,
+    ['scripts/deploy-release.mjs', '--ci-verify', '--version', version],
+    {
+      cwd: ROOT,
+      env: { ...process.env, GITHUB_ACTIONS: 'false', GITHUB_REPOSITORY: '' },
+      encoding: 'utf8',
+    },
+  )
+  assert.notEqual(result.status, 0)
+  assert.match(result.stderr, /only allowed in repository Actions/)
 })
 function mockPublisher({ existing = false, incomplete = false, uploadFailure = false } = {}) {
   const calls = []
@@ -307,7 +342,7 @@ test('workflow YAML is valid, check gates both builds and publication; secrets s
   assert.deepEqual(release.jobs.publish.needs, ['context', 'verify'])
   assert.equal(JSON.stringify(release.jobs.verify).includes('secrets.'), false)
   assert.equal(release.jobs.verify.environment, undefined)
-  assert(release.jobs.verify.steps.some((step) => step.run?.includes('--verify --version')))
+  assert(release.jobs.verify.steps.some((step) => step.run?.includes('--ci-verify --version')))
   assert.equal(release.jobs.publish.permissions.contents, 'write')
   assert.equal(release.jobs.publish.if, "needs.context.outputs.publish == 'true'")
   assert.equal(JSON.stringify(release.jobs.windows).includes('secrets.'), false)

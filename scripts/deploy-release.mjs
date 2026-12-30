@@ -54,7 +54,16 @@ export function run(
 }
 export function parse(argv) {
   const options = { mode: '', version: '', platform: '', artifacts: 'dist/release' }
-  const modes = ['preflight', 'dry-run', 'local', 'publish', 'ci-build', 'ci-publish', 'verify']
+  const modes = [
+    'preflight',
+    'dry-run',
+    'local',
+    'publish',
+    'ci-build',
+    'ci-publish',
+    'ci-verify',
+    'verify',
+  ]
   for (let i = 0; i < argv.length; i++) {
     const key = argv[i].replace(/^--/, '')
     if (modes.includes(key)) {
@@ -258,12 +267,17 @@ export function certificateDigest(output) {
     throw new Error('APK signer certificate is missing or ambiguous')
   return [...digests][0]
 }
-export function validateBinary(file, platform, version) {
+export function validateBinary(
+  file,
+  platform,
+  version,
+  expectedCertificate = process.env.ANDROID_CERT_SHA256,
+) {
   if (platform === 'android') {
     inspectApk(run(androidTool('aapt2'), ['dump', 'badging', file], { capture: true }), version)
     const cert = apkSigner(['verify', '--verbose', '--print-certs', file], { capture: true })
     const digest = certificateDigest(cert)
-    if (!digest || digest !== process.env.ANDROID_CERT_SHA256?.replaceAll(':', '').toLowerCase())
+    if (!digest || digest !== expectedCertificate?.replaceAll(':', '').toLowerCase())
       throw new Error('APK signing certificate mismatch')
     const native = mkdtempSync(path.join(tmpdir(), 'poke-life-apk-'))
     try {
@@ -378,7 +392,13 @@ function build(platform, version, output) {
     ) + '\n',
   )
 }
-export function verifyArtifacts(output, version, sourceCommit, inspect = validateBinary) {
+export function verifyArtifacts(
+  output,
+  version,
+  sourceCommit,
+  inspect = validateBinary,
+  trustedSigner = false,
+) {
   const manifests = ['windows', 'android'].map((platform) => {
     const manifest = JSON.parse(readFileSync(path.join(output, `${platform}.json`), 'utf8'))
     validateManifest(manifest, { platform, version, sourceCommit })
@@ -386,7 +406,11 @@ export function verifyArtifacts(output, version, sourceCommit, inspect = validat
     if (sha(file) !== manifest.sha256) throw new Error(`${platform} checksum mismatch`)
     // Publication host has no Windows runtime; Windows was inspected on its builder.
     // SHA256 binds the tested binary to its manifest, then Actions artifact provenance binds the job.
-    if (platform === 'android' || process.platform === 'win32') inspect(file, platform, version)
+    const expectedCertificate = trustedSigner ? manifest.certificateSha256 : process.env.ANDROID_CERT_SHA256
+    if (platform === 'android' && trustedSigner && !/^[a-f\d]{64}$/.test(expectedCertificate ?? ''))
+      throw new Error('Missing protected builder certificate evidence')
+    if (platform === 'android' || process.platform === 'win32')
+      inspect(file, platform, version, expectedCertificate)
     return manifest
   })
   writeFileSync(
@@ -559,13 +583,15 @@ export async function main(argv = process.argv.slice(2)) {
     build(options.platform, version, output)
     return
   }
-  const manifests = verifyArtifacts(output, version, commit())
-  if (mode === 'ci-publish') {
+  if (mode === 'ci-publish' || mode === 'ci-verify') {
     if (
       process.env.GITHUB_ACTIONS !== 'true' ||
       process.env.GITHUB_REPOSITORY?.toLowerCase() !== REPO.toLowerCase()
     )
-      throw new Error('--ci-publish only allowed in repository Actions')
+      throw new Error('CI verification/publication only allowed in repository Actions')
+  }
+  const manifests = verifyArtifacts(output, version, commit(), validateBinary, mode === 'ci-verify')
+  if (mode === 'ci-publish') {
     const tagCommit = run('git', ['rev-list', '-n', '1', `v${version}`], { capture: true })
     if (tagCommit !== commit() || manifests.some((m) => m.commit !== tagCommit))
       throw new Error('Tag/checkout/artifact commit mismatch')

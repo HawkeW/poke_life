@@ -23,7 +23,6 @@ jobs:
     outputs:
       version: ${{ steps.context.outputs.version }}
       publish: ${{ steps.context.outputs.publish }}
-      certificate: ${{ steps.context.outputs.certificate }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -126,10 +125,9 @@ jobs:
           pattern: release-*
           path: dist/release
           merge-multiple: true
-      - run: pnpm deploy:release --verify --version "$RELEASE_VERSION"
+      - run: pnpm deploy:release --ci-verify --version "$RELEASE_VERSION"
         env:
           RELEASE_VERSION: ${{ needs.context.outputs.version }}
-          ANDROID_CERT_SHA256: ${{ needs.context.outputs.certificate }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: validated-release
