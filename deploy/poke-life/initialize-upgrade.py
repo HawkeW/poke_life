@@ -1,0 +1,142 @@
+"""Administrator-only conservative installer. Default is plan; --apply is explicit.
+
+Use a reviewed root-owned source directory. Existing conflicting files, keys or
+permissions are never overwritten. Does not start/stop services or touch data.
+"""
+import argparse
+import base64
+import os
+from pathlib import Path
+import stat
+import subprocess
+import sys
+import tempfile
+
+sys.dont_write_bytecode = True
+USER, GROUP = 'poke-deploy', 'poke-life-deploy'
+HOME = Path('/var/lib/poke-life-deploy-account')
+PARENT = Path('/opt/poke-life')
+POLICY = ('Defaults:poke-deploy env_reset\n'
+          'poke-deploy ALL=(root) NOPASSWD: /opt/poke-life/upgrade.sh ^[0-9a-f]{40} [0-9a-f]{64} [0-9a-f]{64}$, /opt/poke-life/preflight.sh ""\n')
+
+def public_key(text):
+    parts = text.strip().split()
+    if len(parts) < 2 or parts[0] != 'ssh-ed25519' or '\n' in text.strip():
+        raise ValueError('one explicit Ed25519 public key required')
+    raw = base64.b64decode(parts[1], validate=True)
+    if len(raw) != 51 or raw[:19] != b'\x00\x00\x00\x0bssh-ed25519\x00\x00\x00\x20':
+        raise ValueError('invalid Ed25519 public key')
+    return 'restrict ' + parts[0] + ' ' + parts[1] + ' poke-life-server-production\n'
+
+def run(*args):
+    subprocess.run(args, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+def existing_file(path, content, mode):
+    if path.exists() or path.is_symlink():
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or stat.S_IMODE(info.st_mode) != mode or path.read_bytes() != content:
+            raise ValueError('existing file conflict: ' + str(path))
+
+def main():
+    import grp
+    import pwd
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--public-key', required=True, type=Path)
+    parser.add_argument('--apply', action='store_true')
+    args = parser.parse_args()
+    if os.geteuid() != 0:
+        raise ValueError('administrator required')
+    os.umask(0o077)
+    key = public_key(args.public_key.read_text())
+    source = Path(__file__).resolve().parent
+    files = {}
+    for name in ['upgrade.py', 'upgrade.sh', 'prepare-upgrade.py', 'preflight.py', 'preflight.sh']:
+        origin = source / name
+        info = origin.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+            raise ValueError('reviewed root-owned installer source required')
+        files[PARENT / name] = (origin.read_bytes(), 0o700 if name.endswith('.sh') else 0o600)
+    files[HOME / '.ssh' / 'authorized_keys'] = (key.encode(), 0o600)
+    files[Path('/etc/sudoers.d/poke-life-upgrade')] = (POLICY.encode(), 0o440)
+    for path, (content, mode) in files.items():
+        existing_file(path, content, mode)
+    try:
+        user = pwd.getpwnam(USER)
+        if user.pw_uid == 0 or user.pw_dir != str(HOME) or user.pw_shell != '/bin/sh':
+            raise ValueError('existing account conflict')
+        if grp.getgrgid(user.pw_gid).gr_name != USER:
+            raise ValueError('existing primary group conflict')
+        status = subprocess.run(['passwd', '-S', USER], check=True, capture_output=True, text=True).stdout.split()
+        if len(status) < 2 or status[1] != 'L':
+            raise ValueError('existing account must already have locked login')
+        if any(group.gr_name not in (USER, GROUP) for group in grp.getgrall() if USER in group.gr_mem):
+            raise ValueError('existing account has other group memberships')
+    except KeyError:
+        user = None
+    try:
+        group = grp.getgrnam(GROUP)
+        if set(group.gr_mem) - {USER} or any(account.pw_gid == group.gr_gid for account in pwd.getpwall()):
+            raise ValueError('existing traversal group conflict')
+    except KeyError:
+        group = None
+    directories = [(Path('/opt'), 0o755), (HOME, 0o755), (HOME / '.ssh', 0o700)]
+    for path, mode in directories:
+        if path.exists() or path.is_symlink():
+            info = path.lstat()
+            if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or stat.S_IMODE(info.st_mode) != mode:
+                raise ValueError('directory permission conflict: ' + str(path))
+    if PARENT.exists():
+        for directory in [PARENT, *[path for path in [HOME, HOME / '.ssh', PARENT / 'staging'] if path.exists()]]:
+            acl = subprocess.run(['getfacl', '-cp', str(directory)], check=True, capture_output=True, text=True).stdout
+            if any(line and not line.startswith(('user::', 'group::', 'other::')) for line in acl.splitlines()):
+                raise ValueError('existing ACL conflict; administrator review required')
+        info = PARENT.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or stat.S_IMODE(info.st_mode) not in (0o700, 0o710):
+            raise ValueError('installation parent conflict')
+        for child in PARENT.iterdir():
+            if child.name == 'staging':
+                info = child.lstat()
+                if not stat.S_ISDIR(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o700 or info.st_uid not in (0, user.pw_uid if user else 0):
+                    raise ValueError('staging conflict')
+                if info.st_uid == 0 and any(child.iterdir()):
+                    raise ValueError('archive old staging manually first')
+            else:
+                info = child.lstat()
+                if info.st_uid != 0 or info.st_mode & 0o077 or not (stat.S_ISREG(info.st_mode) or stat.S_ISDIR(info.st_mode)):
+                    raise ValueError('legacy permissions conflict; no permissions changed')
+    with tempfile.TemporaryDirectory() as temporary:
+        candidate = Path(temporary) / 'sudoers'
+        candidate.write_text(POLICY)
+        run('visudo', '-cf', str(candidate))
+    if not args.apply:
+        print('PLAN validated; no account, key, service or data changes made')
+        return
+    if group is None:
+        run('groupadd', '--system', GROUP)
+    if user is None:
+        run('useradd', '--no-create-home', '--user-group', '--home-dir', str(HOME), '--shell', '/bin/sh', '-p', '!', USER)
+    run('usermod', '-a', '-G', GROUP, USER)
+    user, group = pwd.getpwnam(USER), grp.getgrnam(GROUP)
+    PARENT.mkdir(mode=0o700, exist_ok=True)
+    for path, mode in directories[1:]:
+        path.mkdir(mode=mode, exist_ok=True)
+        path.chmod(mode)
+    for path, (content, mode) in files.items():
+        if not path.exists():
+            with path.open('xb') as output:
+                output.write(content)
+            path.chmod(mode)
+    staging = PARENT / 'staging'
+    staging.mkdir(mode=0o700, exist_ok=True)
+    os.chown(staging, user.pw_uid, group.gr_gid)
+    os.chown(PARENT, 0, group.gr_gid)
+    PARENT.chmod(0o710)
+    run('visudo', '-cf', '/etc/sudoers.d/poke-life-upgrade')
+    print('Initialized fixed entries and dedicated account; no data or service operation performed')
+
+if __name__ == '__main__':
+    try:
+        main()
+    except Exception:
+        print('Initialization stopped on a conflict; administrator review required', file=sys.stderr)
+        sys.exit(1)
