@@ -230,6 +230,18 @@ export function inspectPe(bytes, version) {
       throw new Error('Packaged Windows version mismatch')
   }
 }
+export function inspectElf(bytes, architecture) {
+  const machine = { 'arm64-v8a': 183, x86_64: 62 }[architecture]
+  if (
+    !machine ||
+    bytes.length < 20 ||
+    bytes.toString('hex', 0, 4) !== '7f454c46' ||
+    bytes[4] !== 2 ||
+    bytes[5] !== 1 ||
+    bytes.readUInt16LE(18) !== machine
+  )
+    throw new Error(`APK native library architecture mismatch: ${architecture}`)
+}
 export function validateBinary(file, platform, version) {
   if (platform === 'android') {
     inspectApk(run(androidTool('aapt2'), ['dump', 'badging', file], { capture: true }), version)
@@ -240,6 +252,16 @@ export function validateBinary(file, platform, version) {
       .toLowerCase()
     if (!digest || digest !== process.env.ANDROID_CERT_SHA256?.replaceAll(':', '').toLowerCase())
       throw new Error('APK signing certificate mismatch')
+    const native = mkdtempSync(path.join(tmpdir(), 'poke-life-apk-'))
+    try {
+      for (const architecture of ['arm64-v8a', 'x86_64']) {
+        const entry = `lib/${architecture}/libpoke_life_lib.so`
+        run('jar', ['xf', path.resolve(file), entry], { cwd: native, capture: true })
+        inspectElf(readFileSync(path.join(native, entry)), architecture)
+      }
+    } finally {
+      rmSync(native, { recursive: true, force: true })
+    }
     return { certificateSha256: digest, architectures: ['arm64-v8a', 'x86_64'] }
   }
   const dir = mkdtempSync(path.join(tmpdir(), 'poke-life-nsis-'))

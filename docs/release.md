@@ -70,6 +70,7 @@ PR/main 自动执行既有前端、demo、资源测试与 Rust fmt/clippy/test�
 
 Windows 在安装包内解出实际 exe，检查 PE x64、应用 ID 和文件版本；
 Android 检查实际 APK applicationId/versionName/versionCode、ARM64+x86_64、非调试以及证书指纹。
+同时用 JDK 的 `jar` 解出两份实际原生库，核对 ELF 64 位与 ARM64/x86_64 machine，避免只相信 ABI 目录名。
 双端 manifest 绑定同一源码提交和 SHA-256；发布 job 重验哈希与 APK 签名，生成 `SHA256SUMS.txt` 和中文说明。
 Windows 内容验证在 Windows builder 执行，发布 Linux job 通过 Actions 同次运行产物及哈希接续信任。
 全部成功才创建带完整资产的草稿，核对资产集合完整才公开。任一阶段失败不公开半成品；

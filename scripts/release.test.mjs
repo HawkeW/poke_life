@@ -14,6 +14,7 @@ import {
   checkSources,
   inspectApk,
   inspectPe,
+  inspectElf,
   validateManifest,
   verifyArtifacts,
   publishDraft,
@@ -120,6 +121,22 @@ test('PE validation checks x64, embedded identifier and fixed version resource',
   assert.throws(() => inspectPe(bytes, '0.0.1'), /version/)
   bytes.writeUInt16LE(0x14c, 68)
   assert.throws(() => inspectPe(bytes, version), /x64/)
+})
+test('APK native payload must contain real little-endian 64-bit ELF for each ABI', () => {
+  const bytes = Buffer.alloc(20)
+  bytes.write('7f454c46', 0, 'hex')
+  bytes[4] = 2
+  bytes[5] = 1
+  for (const [architecture, machine] of [
+    ['arm64-v8a', 183],
+    ['x86_64', 62],
+  ]) {
+    bytes.writeUInt16LE(machine, 18)
+    inspectElf(bytes, architecture)
+    assert.throws(() => inspectElf(bytes, architecture === 'x86_64' ? 'arm64-v8a' : 'x86_64'))
+  }
+  bytes[4] = 1
+  assert.throws(() => inspectElf(bytes, 'x86_64'))
 })
 function artifactSet(dir) {
   for (const platform of ['windows', 'android']) {
