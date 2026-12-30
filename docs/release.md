@@ -38,7 +38,7 @@ GitHub 仓库始终是 `HawkeW/poke_life`。本轮实现没有执行上述正式
 
 Windows：MSVC、Windows SDK、WebView2、Rust `x86_64-pc-windows-msvc`。
 NSIS 解包验证使用锁定的 `7zip-bin-full` 开发依赖，不需要额外安装 7z 或配置其 PATH。
-Android：JDK 17（含 `keytool`）、SDK Platform 36/37、Build Tools 37.0.0、NDK 28.2.13676358，
+Android：JDK 17（含 `keytool`）、SDK Platform 37（安装包名 platforms;android-37.0）、Build Tools 37.0.0、NDK 28.2.13676358，
 Rust `aarch64-linux-android` 与 `x86_64-linux-android`；设置 `JAVA_HOME`、`ANDROID_HOME`、`NDK_HOME`。
 生成项目后每次构建会覆盖 applicationId/namespace、原生源路径和签名配置，防止旧生成树残留不同包名。
 Android `versionCode = major * 1000000 + minor * 1000 + patch`，沿用

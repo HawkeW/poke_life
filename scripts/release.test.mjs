@@ -23,9 +23,18 @@ import {
 } from './deploy-release.mjs'
 import { configureAndroidProject } from './android-project.mjs'
 import sevenZip from '7zip-bin-full'
+import { checkSdkPackages, SDK_PACKAGES } from './android-sdk.mjs'
 
 const version = JSON.parse(readFileSync(path.join(ROOT, 'apps/desktop/package.json'))).version
 const commit = 'a'.repeat(40)
+test('SDK preflight requires the real stable package names, not an assumed API alias', () => {
+  const listing = SDK_PACKAGES.map((name) => ` ${name} | 1 | package`).join('\n')
+  checkSdkPackages(listing)
+  assert.throws(
+    () => checkSdkPackages(listing.replace('platforms;android-37.0', 'platforms;android-37')),
+    /unavailable/,
+  )
+})
 test('pnpm commands use the Node launcher without a shell on this platform', () => {
   assert.equal(run('pnpm', ['--version'], { capture: true }), '10.28.2')
 })
@@ -339,6 +348,9 @@ test('workflow YAML is valid, check gates both builds and publication; secrets s
   assert.match(release.concurrency.group, /format\('v\{0\}'/)
   for (const platform of ['windows', 'android']) assert(release.jobs[platform].needs.includes('checks'))
   assert.deepEqual(release.jobs.verify.needs, ['context', 'windows', 'android'])
+  assert(release.jobs.android.needs.includes('android-sdk'))
+  assert.equal(release.jobs['android-sdk'].environment, undefined)
+  assert.equal(JSON.stringify(release.jobs['android-sdk']).includes('secrets.'), false)
   assert.deepEqual(release.jobs.publish.needs, ['context', 'verify'])
   assert.equal(JSON.stringify(release.jobs.verify).includes('secrets.'), false)
   assert.equal(release.jobs.verify.environment, undefined)
