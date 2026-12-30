@@ -57,7 +57,7 @@ poke-deploy ALL=(root) NOPASSWD: /opt/poke-life/upgrade.sh ^[0-9a-f]{40} [0-9a-f
 
 ## GitHub 配置与运行
 
-将工作流经审查合入受保护 `main`。创建 `server-production` environment，要求独立审批人、禁止自行审批、只允许受保护 main 分支；禁止其他工作流或分支获得这个环境的部署密钥。配置该 environment 的 Variables：
+将工作流经审查合入受保护 `main`。`server-production` environment 按用户明确选择配置：唯一审核人 HawkeW、prevent_self_review=false（允许自审）、can_admins_bypass=false，仅允许 main；每次仍需手动审核，不是自动批准或双人职责分离。禁止其他工作流或分支获得这个环境的部署密钥。配置该 environment 的 Variables：
 
 | 名称 | 值 |
 | --- | --- |

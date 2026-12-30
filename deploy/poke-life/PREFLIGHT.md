@@ -17,15 +17,15 @@ python3 -I -B initialize-upgrade.py --public-key /root/poke-life-deploy.pub --ap
 
 只读入口为 `/opt/poke-life/preflight.sh`，Python 始终使用 `-I -B`。它只读取布局、sudoers、现有服务/容器、数据库文件元信息及已有备份，并验证本机/公网 HTTP 健康和只读授权 WebSocket。不会上传、启动备份、重建容器、加载镜像或写数据库；为避免活跃 WAL 只读连接创建 shm，不打开在线库，已有备份以 immutable 只读模式校验。通过不证明在线数据库最新内容、备份新鲜度或迁移兼容性。
 
-独立 Actions **Server read-only preflight** 只允许 main，绑定受保护 server-production，不再需要 SERVER_CONFIG_READ_TOKEN。审批前管理员在自己的可信终端用现有 gh 身份执行 `node scripts/server-config-audit.mjs`，只读核对审批/禁止自审/禁止管理员绕过/main 限制，以及环境 SERVER_SSH_KEY 的元数据存在性，不读取 secret 值，不修改配置。该审计不是运行时 secret 表达式的作用域证明：审批人仍须核对变量/密钥配置来源，不能把 PASS 宣传为自动证明作用域。
+独立 Actions **Server read-only preflight** 只允许 main，绑定受保护 server-production，不再需要 SERVER_CONFIG_READ_TOKEN。审批前管理员在自己的可信终端用现有 gh 身份执行 `node scripts/server-config-audit.mjs`，只读核对唯一审核人 HawkeW、允许自审、禁止管理员绕过、main 限制，以及环境 SERVER_SSH_KEY 的元数据存在性，不读取 secret 值，不修改配置。该审计不是运行时 secret 表达式的作用域证明：审批人仍须核对变量/密钥配置来源，不能把 PASS 宣传为自动证明作用域。
 
 预检与升级都在任何 SSH/SCP 前，通过 `ssh-keygen -y -P ''` 在 runner 本地导出注入私钥的公钥，严格比对固定指纹 `SHA256:qiK+2WniQrtLrqX8GZbUuSByY22NmkETLm43ggYCGIs`。空、损坏、加密不可解锁、其他算法或指纹不符立即失败并删除本地临时文件；不输出公钥或私钥。变量名和环境 SERVER_SSH_KEY 保持不变；即使环境值缺失导致表达式取到仓库旧 root 密钥，也不能通过此指纹门禁。指纹证明密钥身份，不证明 GitHub secret 存放作用域。现有环境私钥不读取回、不替换。
 
-保留禁止自行审批和管理员绕过：若 HawkeW 同时是唯一发起者和唯一 reviewer，当前手动 dispatch 不能完成审批，必须保持阻塞，直到存在另一个独立授权的人类操作者发起/审批；同一人第二 token 或机器人身份不算职责分离。本任务不更改保护、不添加自动触发。当前预检继续使用可部署身份，固定脚本只读，但持有该密钥者仍有 staging/upgrade 权限；restrict 不等于 forced-command 只读账号，不能声称服务器已强制只读身份隔离。
+用户已明确选择单人审批规则：唯一 required reviewer 为 HawkeW，prevent_self_review=false，can_admins_bypass=false，仅 main。每次仍须 HawkeW 手动审核，允许审核自己发起的运行；这不是双人职责分离，也不是自动批准或管理员绕过。本地审计精确核对该选择；本任务不更改远端保护、不添加自动触发。当前预检继续使用可部署身份，固定脚本只读，但持有该密钥者仍有 staging/upgrade 权限；restrict 不等于 forced-command 只读账号，不能声称服务器已强制只读身份隔离。
 
 轮换必须另行授权：创建新的专用密钥、由独立管理员核对公钥指纹和服务器授权，再经审查更新上述代码固定指纹及环境密钥，部署与预检门禁同步更新。绝不临时禁用指纹校验、改为任意环境变量指纹或尝试旧 root 密钥；本任务未执行任何轮换。
 
-本次不运行该 Actions，也不连接真实服务器。需管理员审查初始化计划、安装公钥、核对主机指纹和服务器前置条件，再由独立人员审批只读运行。现有仓库级 secret 和环境部署密钥均保持不动。SSH 认证、HTTP 访问日志和文件 atime 可能变化；只读指不主动写业务数据/配置或启动操作，不承诺全系统零日志副作用。
+本次不运行该 Actions，也不连接真实服务器。需管理员审查初始化计划、安装公钥、核对主机指纹和服务器前置条件，再由 HawkeW 按用户选择的单人规则手动审批只读运行。现有仓库级 secret 和环境部署密钥均保持不动。SSH 认证、HTTP 访问日志和文件 atime 可能变化；只读指不主动写业务数据/配置或启动操作，不承诺全系统零日志副作用。
 
 新增独立 **Isolated initialization and read-only SSH acceptance** 仅手动、GitHub-hosted Ubuntu、无环境/生产凭据。脚本复用既有合成 HTTP/WS 服务和路径适配器，在随机 root 私有沙箱使用新生成的 fixture SSH/host key，执行 plan/apply/reapply、源冲突拒绝、真实 loopback sshd 严格 host key、sudo 任意命令拒绝、真实 readonly preflight 成功与缺备份失败，并核对数据/备份/配置/staging 字节不变。临时 systemd/Podman 和定时器只有合成服务，finally 清理。代码提供但本轮未执行，不能当作通过证据；完整崩溃/每阶段故障后重跑仍未覆盖。
 
