@@ -1,6 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { resolveTarget, validateConnection } from './server-upgrade.mjs'
+import { configId, resolveTarget, validateConnection } from './server-upgrade.mjs'
+test('config ID accepts Docker/Podman forms and strictly normalizes to bare hex', () => {
+  const id = 'a'.repeat(64)
+  assert.equal(configId(id), id)
+  assert.equal(configId(`sha256:${id}`), id)
+  for (const value of [undefined, id + '\n', `SHA256:${id}`, 'a'.repeat(63), `repo@sha256:${id}`, { Digest: `sha256:${id}` }]) assert.throws(() => configId(value))
+})
 test('resolve only immutable SHA or explicit tag and peel to a full commit', () => {
   const sha = 'a'.repeat(40)
   assert.equal(resolveTarget('refs/tags/v1.2.3', (_cmd, args) => {

@@ -5,6 +5,10 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const run = (command, args, options = {}) => execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...options }).trim()
+export function configId(value) {
+  if (typeof value !== 'string' || !/^(?:sha256:)?[a-f0-9]{64}$/.test(value)) throw new Error('Invalid image config ID')
+  return value.replace(/^sha256:/, '')
+}
 export function resolveTarget(value, git = run) {
   if (!/^(?:[a-f0-9]{40}|refs\/tags\/[A-Za-z0-9][A-Za-z0-9._/-]{0,120})$/.test(value) || value.includes('..') || value.includes('//')) throw new Error('Use a full commit SHA or refs/tags/<tag>')
   const sha = git('git', ['rev-parse', '--verify', '--end-of-options', `${value}^{commit}`])
@@ -17,7 +21,8 @@ export function validateConnection(env) {
 export function deploy(env = process.env) {
   validateConnection(env)
   const manifest = JSON.parse(readFileSync('artifact/manifest.json', 'utf8'))
-  if (!/^[a-f0-9]{40}$/.test(manifest.sha) || manifest.sha !== env.EXPECTED_SHA || !/^[a-f0-9]{64}$/.test(manifest.sha256) || !/^sha256:[a-f0-9]{64}$/.test(manifest.digest)) throw new Error('Invalid artifact identity')
+  if (!/^[a-f0-9]{40}$/.test(manifest.sha) || manifest.sha !== env.EXPECTED_SHA || !/^[a-f0-9]{64}$/.test(manifest.sha256)) throw new Error('Invalid artifact identity')
+  const imageConfigId = configId(manifest.config_id) // Never substitute manifest digest/RepoDigest.
   const folder = mkdtempSync(join(tmpdir(), 'poke-life-ssh-'))
   chmodSync(folder, 0o700)
   try {
@@ -28,7 +33,7 @@ export function deploy(env = process.env) {
     const host = `${env.SERVER_USER}@${env.SERVER_HOST}`
     // Only validated hex enters the remote shell. No selected source is executed here.
     run('scp', [...options, '-P', env.SERVER_PORT, 'artifact/image.tar', `${host}:/opt/poke-life/staging/${manifest.sha}.tar`])
-    run('ssh', [...options, '-p', env.SERVER_PORT, host, `sudo -n /opt/poke-life/upgrade.sh ${manifest.sha} ${manifest.sha256} ${manifest.digest}`], { timeout: 900000 })
+    run('ssh', [...options, '-p', env.SERVER_PORT, host, `sudo -n /opt/poke-life/upgrade.sh ${manifest.sha} ${manifest.sha256} ${imageConfigId}`], { timeout: 900000 })
   } finally { rmSync(folder, { recursive: true, force: true }) }
 }
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

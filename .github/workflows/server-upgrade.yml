@@ -53,8 +53,10 @@ jobs:
           docker build --platform linux/amd64 --label "org.opencontainers.image.revision=$SOURCE_SHA" -f Dockerfile.sync -t "localhost/poke-life-sync:$SOURCE_SHA" .
           docker save -o artifact/image.tar "localhost/poke-life-sync:$SOURCE_SHA"
           SHA256=$(sha256sum artifact/image.tar | cut -d ' ' -f 1)
-          DIGEST=$(docker image inspect --format '{{.Id}}' "localhost/poke-life-sync:$SOURCE_SHA")
-          jq -n --arg sha "$SOURCE_SHA" --arg sha256 "$SHA256" --arg digest "$DIGEST" '{sha:$sha,sha256:$sha256,digest:$digest}' > artifact/manifest.json
+          CONFIG_ID=$(docker image inspect --format '{{.Id}}' "localhost/poke-life-sync:$SOURCE_SHA")
+          CONFIG_ID=${CONFIG_ID#sha256:}
+          [[ "$CONFIG_ID" =~ ^[0-9a-f]{64}$ ]]
+          jq -n --arg sha "$SOURCE_SHA" --arg sha256 "$SHA256" --arg config_id "$CONFIG_ID" '{sha:$sha,sha256:$sha256,config_id:$config_id}' > artifact/manifest.json
           cat artifact/manifest.json >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

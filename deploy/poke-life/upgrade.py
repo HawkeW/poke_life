@@ -1,4 +1,4 @@
-"""Fixed root entry: accepts only SHA, archive hash and image config digest."""
+"""Fixed root entry: accepts only SHA, archive hash and image config ID."""
 import base64
 from contextlib import closing
 import fcntl
@@ -24,7 +24,133 @@ STATE = Path('/var/lib/poke-life-deploy')
 UNIT = Path('/etc/systemd/system/poke-life-sync.service')
 BACKUPS = Path('/var/backups/poke-life')
 CONFIG = Path('/etc/poke-life-deploy')
+DATA = Path('/var/lib/poke-life')
+BIND = '127.0.0.1:3840:3840'
 NAME = 'poke-life-sync'
+DEPLOY_USER = 'poke-deploy'
+DEPLOY_GROUP = 'poke-life-deploy'
+
+
+def config_id(value):
+    """Canonical config ID is bare lowercase SHA256, never inspect.Digest/RepoDigest."""
+    if not isinstance(value, str) or not re.fullmatch(r'(?:sha256:)?[0-9a-f]{64}', value):
+        raise ValueError('invalid image config ID')
+    return value.removeprefix('sha256:')
+
+
+def error_code(error):
+    return {'type': type(error).__name__[:64], 'errno': error.errno if isinstance(error, OSError) else None}
+
+
+def journal_event(event):
+    # AUTHPRIV is restricted to root/admin journal readers. No messages, paths, tokens,
+    # command output, unit text or exception repr are sent to this fallback.
+    try:
+        import syslog
+        syslog.openlog('poke-life-upgrade', facility=syslog.LOG_AUTHPRIV)
+        syslog.syslog(syslog.LOG_ERR, json.dumps(event))
+    except Exception:
+        try:
+            print('Deployment audit unavailable; inspect service state as root.', file=sys.stderr)
+        except Exception:
+            pass
+
+
+def persist_audit(record, data):
+    temporary = record.with_suffix('.partial')
+    with temporary.open('w') as output:
+        output.write(json.dumps(data) + '\n')
+        output.flush()
+        os.fsync(output.fileno())
+    os.replace(temporary, record)
+    if sys.platform == 'linux':
+        directory = os.open(record.parent, os.O_RDONLY)
+        try:
+            # Required checkpoint includes durable directory entry before stopping service.
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+
+
+def safe_audit(record, data):
+    try:
+        persist_audit(record, data)
+    except Exception as error:
+        try:
+            journal_event({'sha': data['sha'], 'stage': data['stage'], 'failed_stage': data.get('failed_stage'),
+                           'result': data['result'], 'error': data.get('error'),
+                           'rollback_error': data.get('rollback_error'), 'audit_error': error_code(error)})
+        except Exception:
+            pass  # Recovery must not depend on any diagnostics sink.
+
+
+def layout_accounts():
+    import grp
+    import pwd
+    user = pwd.getpwnam(DEPLOY_USER)
+    group = grp.getgrnam(DEPLOY_GROUP)
+    if user.pw_uid == 0 or user.pw_name not in group.gr_mem or set(group.gr_mem) != {user.pw_name}:
+        raise ValueError('dedicated traversal group required')
+    if any(account.pw_gid == group.gr_gid and account.pw_uid != user.pw_uid for account in pwd.getpwall()):
+        raise ValueError('traversal group has other primary members')
+    return user.pw_uid, group.gr_gid
+
+
+def check_layout(parent=None, identities=None):
+    parent = parent or STAGING.parent
+    uid, gid = identities or layout_accounts()
+    info = parent.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_gid != gid or stat.S_IMODE(info.st_mode) != 0o710:
+        raise ValueError('root parent must grant only dedicated group traversal')
+    for ancestor in parent.parents:
+        entry = ancestor.lstat()
+        if not stat.S_ISDIR(entry.st_mode) or entry.st_uid != 0 or entry.st_mode & 0o022:
+            raise ValueError('unsafe parent ancestor')
+    for child in parent.iterdir():
+        entry = child.lstat()
+        if child.name == 'staging':
+            if not stat.S_ISDIR(entry.st_mode) or entry.st_uid != uid or stat.S_IMODE(entry.st_mode) != 0o700:
+                raise ValueError('unsafe deployment staging')
+        elif entry.st_uid != 0 or entry.st_mode & 0o077 or not (stat.S_ISREG(entry.st_mode) or stat.S_ISDIR(entry.st_mode)):
+            raise ValueError('legacy entry must remain root-only')
+    if not (parent / 'staging').is_dir():
+        raise ValueError('missing staging')
+
+
+def prepare_layout(parent=None, identities=None):
+    """One-time administrator operation, never granted to the deployment account."""
+    parent = parent or STAGING.parent
+    uid, gid = identities or layout_accounts()
+    entries = [parent, *parent.iterdir()]
+    if parent.lstat().st_mode & 0o022:
+        raise ValueError('installation parent is writable by untrusted users')
+    # Prevalidate entire plan before mutations; no symlinks/devices or unexpected owners.
+    for entry in entries:
+        info = entry.lstat()
+        allowed_owner = (0, uid) if entry.name == 'staging' and entry != parent else (0,)
+        if info.st_uid not in allowed_owner or not (stat.S_ISREG(info.st_mode) or stat.S_ISDIR(info.st_mode)):
+            raise ValueError('unsafe existing installation entry')
+    for ancestor in parent.parents:
+        info = ancestor.lstat()
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+            raise ValueError('unsafe installation ancestor')
+    staging = parent / 'staging'
+    if staging.exists() and (not staging.is_dir() or any(staging.iterdir())):
+        raise ValueError('archive old staging contents as root before preparation')
+    parent.chmod(0o700)  # From here until final grant, preparation failures stay root-only.
+    # Remove inherited/named ACLs before widening the parent mask to execute-only.
+    for entry in entries:
+        run('setfacl', '-b', '--', str(entry))
+        if entry.is_dir():
+            run('setfacl', '-k', '--', str(entry))
+        entry.chmod(stat.S_IMODE(entry.stat().st_mode) & 0o700)
+    if not staging.exists():
+        staging.mkdir(mode=0o700)
+    os.chown(staging, uid, gid)
+    staging.chmod(0o700)
+    os.chown(parent, 0, gid)
+    parent.chmod(0o710)  # Last: traversal is granted after legacy contents are sealed.
+    check_layout(parent, (uid, gid))
 
 
 def run(*args):
@@ -94,12 +220,13 @@ def wait_verify(token):
 
 
 def recreate(image):
+    image = config_id(image)
     run('systemctl', 'stop', NAME + '.service')
     run('podman', 'rm', '-f', '--ignore', NAME)
     run('podman', 'create', '--name', NAME, '--pull=never', '--user', '10001:10001',
         '--memory=192m', '--cpus=1', '--pids-limit=128', '--read-only', '--cap-drop=all',
         '--security-opt=no-new-privileges', '--log-opt=max-size=10mb',
-        '-p', '127.0.0.1:3840:3840', '-v', '/var/lib/poke-life:/data:Z',
+        '-p', BIND, '-v', str(DATA) + ':/data:Z',
         '-e', 'LIFE_LISTEN=0.0.0.0:3840', '-e', 'LIFE_DB=/data/sync.sqlite3', image)
     # A recreated container has a different PIDFile. Always regenerate, including rollback.
     unit = run('podman', 'generate', 'systemd', '--name', NAME, '--time', '30')
@@ -132,23 +259,39 @@ def backup():
     return str(path)
 
 
-def upgrade(sha, checksum, digest):
-    if not re.fullmatch('[0-9a-f]{40}', sha) or not re.fullmatch('[0-9a-f]{64}', checksum) or not re.fullmatch('sha256:[0-9a-f]{64}', digest):
+def upgrade(sha, checksum, image_config_id):
+    if not re.fullmatch('[0-9a-f]{40}', sha) or not re.fullmatch('[0-9a-f]{64}', checksum):
         raise ValueError('invalid immutable identity')
+    image_config_id = config_id(image_config_id)
+    audit = {'sha': sha, 'config_id': image_config_id, 'sha256': checksum,
+             'result': 'preflight', 'stage': 'credentials'}
+    record = STATE / (str(time.time_ns()) + '.json')
+    try:
+        perform_upgrade(sha, checksum, image_config_id, audit, record)
+    except Exception as error:
+        if 'error' not in audit:
+            audit['error'] = error_code(error)
+            audit['result'] = 'preflight-failed'
+        safe_audit(record, audit)
+        raise
+
+
+def perform_upgrade(sha, checksum, image_config_id, audit, record):
     token = secure(CONFIG / 'acceptance-token')
     websocket(token)  # Missing/expired credentials block before changing anything.
-    old = run('podman', 'inspect', NAME, '--format', '{{.Image}}')
+    audit['stage'] = 'old-image'
+    old = config_id(run('podman', 'inspect', NAME, '--format', '{{.Image}}'))
+    old_identity = json.loads(run('podman', 'image', 'inspect', old))[0]
+    if config_id(old_identity['Id']) != old or old_identity['Architecture'] != 'amd64' or old_identity['Os'] != 'linux':
+        raise ValueError('old image identity mismatch')
     version = run('podman', 'inspect', NAME, '--format', '{{.Config.Image}}')
     # Exact old-image/new-SHA pair reviewed by an operator; never source executable config.
     approvals = json.loads(secure(CONFIG / 'compatibility.json'))
+    audit['stage'] = 'compatibility'
     if approvals.get(old + '/' + sha) != 'rollback-safe':
         raise ValueError('database compatibility not approved')
-    audit = {'sha': sha, 'digest': digest, 'sha256': checksum, 'old_image': old,
-             'old_version': version, 'result': 'preflight'}
-    record = STATE / (str(time.time_ns()) + '.json')
-    def save():
-        record.write_text(json.dumps(audit) + '\n')
-    save()
+    audit.update(old_image=old, old_version=version, stage='archive')
+    persist_audit(record, audit)
     # O_NOFOLLOW + private root copy closes upload replacement/symlink races.
     source = os.open(STAGING / (sha + '.tar'), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(source, 'rb') as incoming, tempfile.TemporaryDirectory(dir=STATE) as private:
@@ -163,48 +306,58 @@ def upgrade(sha, checksum, digest):
             raise ValueError('archive checksum mismatch')
         run('podman', 'load', '-i', str(archive))
     image = 'localhost/poke-life-sync:' + sha
+    audit['stage'] = 'new-image'
     identity = json.loads(run('podman', 'image', 'inspect', image))[0]
-    if identity['Id'] != digest or identity['Architecture'] != 'amd64' or identity['Os'] != 'linux' or identity['Labels'].get('org.opencontainers.image.revision') != sha:
+    if config_id(identity['Id']) != image_config_id or identity['Architecture'] != 'amd64' or identity['Os'] != 'linux' or identity['Labels'].get('org.opencontainers.image.revision') != sha:
         raise ValueError('loaded image identity mismatch')
     # Retain old image by a root-owned rollback tag; never prune here.
     run('podman', 'tag', old, 'localhost/poke-life-rollback:' + str(time.time_ns()))
+    audit['stage'] = 'backup'
     audit['backup'] = backup()
     audit['old_unit'] = UNIT.read_text()
-    save()
+    audit['stage'] = 'switch-checkpoint'
+    persist_audit(record, audit)  # Required information must be durable before stop/rm.
     try:
-        recreate(digest)
+        audit['stage'] = 'recreate-new'
+        recreate(image_config_id)
+        audit['stage'] = 'verify-new'
         wait_verify(token)
         audit['result'] = 'success'
-    except Exception:
+    except Exception as original:
+        audit['failed_stage'] = audit['stage']
+        audit['error'] = error_code(original)
         audit['result'] = 'rollback-started'
-        save()
+        audit['stage'] = 'recreate-old'
+        safe_audit(record, audit)
         try:
             recreate(old)
+            audit['stage'] = 'verify-old'
             wait_verify(token)
             audit['result'] = 'rolled-back'
-        except Exception:
+        except Exception as recovery:
             audit['result'] = 'rollback-failed-manual-recovery-required'
-            raise
+            audit['rollback_error'] = error_code(recovery)
+        # Bare raise preserves original failure, even if recovery or audit failed.
         raise
     finally:
-        save()
+        safe_audit(record, audit)
 
 
 def main():
     os.umask(0o077)
     if sys.platform != 'linux' or platform.machine() not in ('x86_64', 'amd64') or os.geteuid() != 0 or len(sys.argv) != 4:
         raise ValueError('root entry requires three identity arguments')
+    check_layout()
     STATE.mkdir(mode=0o700, exist_ok=True)
     with (STATE / 'lock').open('w') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         try:
             upgrade(*sys.argv[1:])
-        except Exception:
-            (STATE / (str(time.time_ns()) + '-failure.json')).write_text(json.dumps({
-                'result': 'failed', 'sha': sys.argv[1] if re.fullmatch('[0-9a-f]{40}', sys.argv[1]) else 'invalid',
-                'sha256': sys.argv[2] if re.fullmatch('[0-9a-f]{64}', sys.argv[2]) else 'invalid',
-                'digest': sys.argv[3] if re.fullmatch('sha256:[0-9a-f]{64}', sys.argv[3]) else 'invalid'
-            }) + '\n')
+        except Exception as error:
+            try:
+                journal_event({'stage': 'entry-failed', 'result': 'failed', 'error': error_code(error)})
+            except Exception:
+                pass
             raise
 
 

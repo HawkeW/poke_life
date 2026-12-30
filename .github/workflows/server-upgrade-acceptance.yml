@@ -1,0 +1,22 @@
+name: Isolated server upgrade acceptance
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  linux-acceptance:
+    # Disposable GitHub-hosted runner only. No environment, production host or secrets.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install isolated test dependencies
+        run: sudo apt-get update && sudo apt-get install -y podman acl
+      - name: Unit and regression tests
+        run: |
+          node --test scripts/server-upgrade.test.mjs
+          python3 -B deploy/poke-life/test_upgrade.py
+      - name: Real Docker save, Podman load, permissions and systemd
+        run: sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT python3 -B deploy/poke-life/linux_acceptance.py --isolated-runner
