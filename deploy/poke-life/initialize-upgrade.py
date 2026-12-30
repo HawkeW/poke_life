@@ -16,6 +16,8 @@ sys.dont_write_bytecode = True
 USER, GROUP = 'poke-deploy', 'poke-life-deploy'
 HOME = Path('/var/lib/poke-life-deploy-account')
 PARENT = Path('/opt/poke-life')
+SOURCE = Path(__file__).resolve().parent
+SUDOERS = Path('/etc/sudoers.d/poke-life-upgrade')
 POLICY = ('Defaults:poke-deploy env_reset\n'
           'poke-deploy ALL=(root) NOPASSWD: /opt/poke-life/upgrade.sh ^[0-9a-f]{40} [0-9a-f]{64} [0-9a-f]{64}$, /opt/poke-life/preflight.sh ""\n')
 
@@ -48,7 +50,13 @@ def main():
         raise ValueError('administrator required')
     os.umask(0o077)
     key = public_key(args.public_key.read_text())
-    source = Path(__file__).resolve().parent
+    source = SOURCE
+    for target in [source, PARENT.parent, HOME.parent]:
+        for ancestor in [target, *target.parents]:
+            if ancestor.exists():
+                info = ancestor.lstat()
+                if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+                    raise ValueError('unsafe source or destination ancestor')
     files = {}
     for name in ['upgrade.py', 'upgrade.sh', 'prepare-upgrade.py', 'preflight.py', 'preflight.sh']:
         origin = source / name
@@ -57,39 +65,48 @@ def main():
             raise ValueError('reviewed root-owned installer source required')
         files[PARENT / name] = (origin.read_bytes(), 0o700 if name.endswith('.sh') else 0o600)
     files[HOME / '.ssh' / 'authorized_keys'] = (key.encode(), 0o644)
-    files[Path('/etc/sudoers.d/poke-life-upgrade')] = (POLICY.encode(), 0o440)
+    files[SUDOERS] = (POLICY.encode(), 0o440)
     for path, (content, mode) in files.items():
         existing_file(path, content, mode)
     try:
         user = pwd.getpwnam(USER)
+    except KeyError:
+        user = None
+    if user is not None:
         if user.pw_uid == 0 or user.pw_dir != str(HOME) or user.pw_shell != '/bin/sh':
             raise ValueError('existing account conflict')
-        if grp.getgrgid(user.pw_gid).gr_name != USER:
+        primary = grp.getgrgid(user.pw_gid)
+        if primary.gr_name != USER or set(primary.gr_mem) - {USER} or any(account.pw_gid == user.pw_gid and account.pw_uid != user.pw_uid for account in pwd.getpwall()):
             raise ValueError('existing primary group conflict')
         status = subprocess.run(['passwd', '-S', USER], check=True, capture_output=True, text=True).stdout.split()
         if len(status) < 2 or status[1] != 'L':
             raise ValueError('existing account must already have locked login')
         if any(group.gr_name not in (USER, GROUP) for group in grp.getgrall() if USER in group.gr_mem):
             raise ValueError('existing account has other group memberships')
-    except KeyError:
-        user = None
+    else:
+        try:
+            grp.getgrnam(USER)
+        except KeyError:
+            pass
+        else:
+            raise ValueError('orphan primary group conflict')
     try:
         group = grp.getgrnam(GROUP)
         if set(group.gr_mem) - {USER} or any(account.pw_gid == group.gr_gid for account in pwd.getpwall()):
             raise ValueError('existing traversal group conflict')
     except KeyError:
         group = None
-    directories = [(Path('/opt'), 0o755), (HOME, 0o755), (HOME / '.ssh', 0o755)]
+    directories = [(HOME, 0o755), (HOME / '.ssh', 0o755)]
     for path, mode in directories:
         if path.exists() or path.is_symlink():
             info = path.lstat()
             if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or stat.S_IMODE(info.st_mode) != mode:
                 raise ValueError('directory permission conflict: ' + str(path))
+    for directory in [path for path in [PARENT, HOME, HOME / '.ssh', PARENT / 'staging'] if path.exists()]:
+        acl = subprocess.run(['getfacl', '-cp', str(directory)], check=True, capture_output=True, text=True).stdout
+        if any(line and not line.startswith(('user::', 'group::', 'other::')) for line in acl.splitlines()):
+            raise ValueError('existing ACL conflict; administrator review required')
     if PARENT.exists():
-        for directory in [PARENT, *[path for path in [HOME, HOME / '.ssh', PARENT / 'staging'] if path.exists()]]:
-            acl = subprocess.run(['getfacl', '-cp', str(directory)], check=True, capture_output=True, text=True).stdout
-            if any(line and not line.startswith(('user::', 'group::', 'other::')) for line in acl.splitlines()):
-                raise ValueError('existing ACL conflict; administrator review required')
         info = PARENT.lstat()
         if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or stat.S_IMODE(info.st_mode) not in (0o700, 0o710):
             raise ValueError('installation parent conflict')
@@ -118,7 +135,7 @@ def main():
     run('usermod', '-a', '-G', GROUP, USER)
     user, group = pwd.getpwnam(USER), grp.getgrnam(GROUP)
     PARENT.mkdir(mode=0o700, exist_ok=True)
-    for path, mode in directories[1:]:
+    for path, mode in directories:
         path.mkdir(mode=mode, exist_ok=True)
         path.chmod(mode)
     for path, (content, mode) in files.items():
@@ -131,7 +148,7 @@ def main():
     os.chown(staging, user.pw_uid, group.gr_gid)
     os.chown(PARENT, 0, group.gr_gid)
     PARENT.chmod(0o710)
-    run('visudo', '-cf', '/etc/sudoers.d/poke-life-upgrade')
+    run('visudo', '-cf', str(SUDOERS))
     print('Initialized fixed entries and dedicated account; no data or service operation performed')
 
 if __name__ == '__main__':

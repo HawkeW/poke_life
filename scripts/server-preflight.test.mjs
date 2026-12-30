@@ -20,11 +20,7 @@ test('simulated success and SSH failure never upload, deploy or pass credentials
     const calls = []
     const execute = (command, args, options) => {
       calls.push(command)
-      if (command === 'gh') {
-        if (args[1].endsWith('/secrets')) return JSON.stringify({ secrets: [{ name: 'SERVER_SSH_KEY' }] })
-        if (args[1].endsWith('/deployment-branch-policies')) return JSON.stringify({ branch_policies: [{ name: 'main', type: 'branch' }] })
-        return JSON.stringify(environment)
-      }
+      if (command === 'ssh-keygen') return 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIArMO9mkHcE8FJnqXdDcS5VoPBF8iOo1EZtJxps8YnGR'
       assert.equal(command, 'ssh')
       assert.equal(args.at(-1), 'sudo -n /opt/poke-life/preflight.sh')
       assert(args.includes('StrictHostKeyChecking=yes'))
@@ -35,6 +31,14 @@ test('simulated success and SSH failure never upload, deploy or pass credentials
     }
     if (fail) assert.throws(() => preflight(env, { platform: 'linux', run: execute }))
     else preflight(env, { platform: 'linux', run: execute })
-    assert.deepEqual(calls, ['gh', 'gh', 'gh', 'ssh'])
+    assert.deepEqual(calls, ['ssh-keygen', 'ssh'])
+  }
+})
+test('wrong, missing or malformed key export fails before SSH', () => {
+  const env = { GITHUB_REF: 'refs/heads/main', SERVER_USER: 'poke-deploy', SERVER_SSH_KEY: 'synthetic', SERVER_HOST: 'isolated.invalid', SERVER_PORT: '22', SERVER_KNOWN_HOSTS: 'fixture' }
+  for (const value of ['', 'ssh-rsa AAAA', 'ssh-ed25519 AAAA']) {
+    const calls = []
+    assert.throws(() => preflight(env, { platform: 'linux', run: (command) => { calls.push(command); return value } }))
+    assert.deepEqual(calls, ['ssh-keygen'])
   }
 })

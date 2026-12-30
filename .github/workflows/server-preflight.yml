@@ -15,7 +15,6 @@ jobs:
           persist-credentials: false
       - run: node scripts/server-preflight.mjs
         env:
-          SERVER_CONFIG_READ_TOKEN: ${{ secrets.SERVER_CONFIG_READ_TOKEN }}
           SERVER_HOST: ${{ vars.SERVER_HOST }}
           SERVER_PORT: ${{ vars.SERVER_PORT }}
           SERVER_USER: ${{ vars.SERVER_USER }}

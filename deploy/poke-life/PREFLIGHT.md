@@ -17,8 +17,16 @@ python3 -I -B initialize-upgrade.py --public-key /root/poke-life-deploy.pub --ap
 
 只读入口为 `/opt/poke-life/preflight.sh`，Python 始终使用 `-I -B`。它只读取布局、sudoers、现有服务/容器、数据库文件元信息及已有备份，并验证本机/公网 HTTP 健康和只读授权 WebSocket。不会上传、启动备份、重建容器、加载镜像或写数据库；为避免活跃 WAL 只读连接创建 shm，不打开在线库，已有备份以 immutable 只读模式校验。通过不证明在线数据库最新内容、备份新鲜度或迁移兼容性。
 
-独立 Actions **Server read-only preflight** 只允许 main，绑定受保护 server-production。Node 入口先用 GitHub API 核对审批/禁止自审/禁止管理员绕过/main 限制，以及环境下确实存在 SERVER_SSH_KEY，再使用工作流注入的密钥，防止环境缺失时静默采用仓库级 root 密钥。GitHub 默认 GITHUB_TOKEN 未必有环境 secrets 元数据读取权限，因此另需环境级 `SERVER_CONFIG_READ_TOKEN`：仅该仓库 Environments/Secrets 元数据只读权限的 fine-grained token，不能读取 secret 值；无权限时直接失败，不回退。该 token 不传给 SSH。账号必须 poke-deploy，主机公钥严格校验，无任何部署后续步骤。
+独立 Actions **Server read-only preflight** 只允许 main，绑定受保护 server-production，不再需要 SERVER_CONFIG_READ_TOKEN。审批前管理员在自己的可信终端用现有 gh 身份执行 `node scripts/server-config-audit.mjs`，只读核对审批/禁止自审/禁止管理员绕过/main 限制，以及环境 SERVER_SSH_KEY 的元数据存在性，不读取 secret 值，不修改配置。该审计不是运行时 secret 表达式的作用域证明：审批人仍须核对变量/密钥配置来源，不能把 PASS 宣传为自动证明作用域。
 
-本次不运行该 Actions，也不连接真实服务器。需管理员审查初始化计划、安装公钥、核对主机指纹和服务器前置条件，再自行审批只读运行。现有仓库级 secret 保持不动；环境部署私钥应为独立新密钥。
+预检与升级都在任何 SSH/SCP 前，通过 `ssh-keygen -y -P ''` 在 runner 本地导出注入私钥的公钥，严格比对固定指纹 `SHA256:qiK+2WniQrtLrqX8GZbUuSByY22NmkETLm43ggYCGIs`。空、损坏、加密不可解锁、其他算法或指纹不符立即失败并删除本地临时文件；不输出公钥或私钥。变量名和环境 SERVER_SSH_KEY 保持不变；即使环境值缺失导致表达式取到仓库旧 root 密钥，也不能通过此指纹门禁。指纹证明密钥身份，不证明 GitHub secret 存放作用域。现有环境私钥不读取回、不替换。
+
+保留禁止自行审批和管理员绕过：若 HawkeW 同时是唯一发起者和唯一 reviewer，当前手动 dispatch 不能完成审批，必须保持阻塞，直到存在另一个独立授权的人类操作者发起/审批；同一人第二 token 或机器人身份不算职责分离。本任务不更改保护、不添加自动触发。当前预检继续使用可部署身份，固定脚本只读，但持有该密钥者仍有 staging/upgrade 权限；restrict 不等于 forced-command 只读账号，不能声称服务器已强制只读身份隔离。
+
+轮换必须另行授权：创建新的专用密钥、由独立管理员核对公钥指纹和服务器授权，再经审查更新上述代码固定指纹及环境密钥，部署与预检门禁同步更新。绝不临时禁用指纹校验、改为任意环境变量指纹或尝试旧 root 密钥；本任务未执行任何轮换。
+
+本次不运行该 Actions，也不连接真实服务器。需管理员审查初始化计划、安装公钥、核对主机指纹和服务器前置条件，再由独立人员审批只读运行。现有仓库级 secret 和环境部署密钥均保持不动。SSH 认证、HTTP 访问日志和文件 atime 可能变化；只读指不主动写业务数据/配置或启动操作，不承诺全系统零日志副作用。
+
+新增独立 **Isolated initialization and read-only SSH acceptance** 仅手动、GitHub-hosted Ubuntu、无环境/生产凭据。脚本复用既有合成 HTTP/WS 服务和路径适配器，在随机 root 私有沙箱使用新生成的 fixture SSH/host key，执行 plan/apply/reapply、源冲突拒绝、真实 loopback sshd 严格 host key、sudo 任意命令拒绝、真实 readonly preflight 成功与缺备份失败，并核对数据/备份/配置/staging 字节不变。临时 systemd/Podman 和定时器只有合成服务，finally 清理。代码提供但本轮未执行，不能当作通过证据；完整崩溃/每阶段故障后重跑仍未覆盖。
 
 本地验证通过：`node --test scripts/server-preflight.test.mjs` 3 项、`python -B deploy/poke-life/test_initialization.py` 2 项、`python -B deploy/poke-life/test_preflight.py` 3 项、actionlint，以及 pnpm check 的77项测试。模拟预检覆盖成功/SSH失败、环境保护与环境级密钥缺失阻断、无上传/部署命令、传给 SSH 的环境无凭据、缺备份阻断、授权失败，以及临时 SQLite/在线文件字节不变且无新 WAL/shm。外部命令与网络是 mock；完整 SSH/systemd/授权只读集成及初始化幂等实机正反演练尚未执行，不能据此批准生产部署。初始化 plan 使用本机临时 sudoers 文件，不能称为全文件系统零写入；服务器 preflight 不创建该文件。

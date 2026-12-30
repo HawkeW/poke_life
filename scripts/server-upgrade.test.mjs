@@ -1,6 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { configId, resolveTarget, validateConnection } from './server-upgrade.mjs'
+import { configId, resolveTarget, validateConnection, verifyDeploymentKey, requireDeploymentFingerprint, DEPLOYMENT_FINGERPRINT } from './server-upgrade.mjs'
+test('shared upgrade/preflight fingerprint guard pins exact dedicated public key', () => {
+  requireDeploymentFingerprint(DEPLOYMENT_FINGERPRINT)
+  for (const fingerprint of ['', undefined, DEPLOYMENT_FINGERPRINT + ' ', 'SHA256:old-root-key']) assert.throws(() => requireDeploymentFingerprint(fingerprint))
+  verifyDeploymentKey('fixture', () => 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIArMO9mkHcE8FJnqXdDcS5VoPBF8iOo1EZtJxps8YnGR')
+  for (const value of ['', 'ssh-ed25519 AAAA', 'ssh-rsa AAAA']) assert.throws(() => verifyDeploymentKey('fixture', () => value))
+})
 test('config ID accepts Docker/Podman forms and strictly normalizes to bare hex', () => {
   const id = 'a'.repeat(64)
   assert.equal(configId(id), id)
