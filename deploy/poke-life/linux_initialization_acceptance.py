@@ -106,6 +106,9 @@ def main():
         fixture = load('existing_fixture', base / 'linux_acceptance.py')
         build = root / 'build'; build.mkdir()
         (build / 'server.py').write_text(fixture.SERVER)
+        # initialize.main deliberately sets umask 077. This public fixture source
+        # must remain readable by the container's non-root UID after Docker COPY.
+        (build / 'server.py').chmod(0o644)
         (build / 'Dockerfile').write_text('FROM python:3.12-alpine\nENV ACCEPTANCE_VERSION=old\nCOPY server.py /server.py\nENTRYPOINT ["python3","/server.py"]\n')
         run('docker', 'build', '-t', tag, str(build))
         run('docker', 'save', '-o', str(root / 'fixture.tar'), tag)
