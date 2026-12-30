@@ -133,6 +133,7 @@ function tools(platform) {
   }
   if (platform === 'android') {
     run('java', ['-version'], { capture: true })
+    run('jar', ['--version'], { capture: true })
     for (const key of ['ANDROID_HOME', 'NDK_HOME'])
       if (!process.env[key] || !existsSync(process.env[key])) throw new Error(`Missing ${key}`)
     androidTool('aapt2')
@@ -242,18 +243,43 @@ export function inspectElf(bytes, architecture) {
   )
     throw new Error(`APK native library architecture mismatch: ${architecture}`)
 }
+export function certificateDigest(output) {
+  const matches = [
+    ...output.matchAll(
+      /^(?:Signer #\d+|V\d(?:\.\d+)? Signer):? certificate SHA-256 digest:\s*([a-f\d:]+)/gim,
+    ),
+  ]
+  const digests = new Set(matches.map((match) => match[1].replaceAll(':', '').toLowerCase()))
+  if (
+    digests.size !== 1 ||
+    [...digests].some((digest) => !/^[a-f\d]{64}$/.test(digest)) ||
+    /Number of signers:\s*(?!1\b)\d+/i.test(output)
+  )
+    throw new Error('APK signer certificate is missing or ambiguous')
+  return [...digests][0]
+}
 export function validateBinary(file, platform, version) {
   if (platform === 'android') {
     inspectApk(run(androidTool('aapt2'), ['dump', 'badging', file], { capture: true }), version)
     const cert = apkSigner(['verify', '--verbose', '--print-certs', file], { capture: true })
-    const digest = cert
-      .match(/Signer #1 certificate SHA-256 digest:\s*([a-f\d:]+)/i)?.[1]
-      ?.replaceAll(':', '')
-      .toLowerCase()
+    const digest = certificateDigest(cert)
     if (!digest || digest !== process.env.ANDROID_CERT_SHA256?.replaceAll(':', '').toLowerCase())
       throw new Error('APK signing certificate mismatch')
     const native = mkdtempSync(path.join(tmpdir(), 'poke-life-apk-'))
     try {
+      const dexEntries = run('jar', ['tf', path.resolve(file)], { capture: true })
+        .split(/\r?\n/)
+        .filter((entry) => /^classes\d*\.dex$/.test(entry))
+      if (!dexEntries.length) throw new Error('APK missing DEX payload')
+      run('jar', ['xf', path.resolve(file), ...dexEntries], { cwd: native, capture: true })
+      if (
+        !dexEntries.some((entry) =>
+          readFileSync(path.join(native, entry)).includes(
+            Buffer.from(`L${ID.replaceAll('.', '/')}/MainActivity;`),
+          ),
+        )
+      )
+        throw new Error('APK compiled MainActivity package mismatch')
       for (const architecture of ['arm64-v8a', 'x86_64']) {
         const entry = `lib/${architecture}/libpoke_life_lib.so`
         run('jar', ['xf', path.resolve(file), entry], { cwd: native, capture: true })
@@ -307,6 +333,7 @@ function build(platform, version, output) {
     run(process.execPath, ['scripts/prepare-android.mjs'])
     const folder = path.join(ROOT, TAURI, 'gen/android/app/build/outputs/apk')
     rmSync(folder, { recursive: true, force: true })
+    console.log('正在构建 Android 正式签名通用 APK；为保护凭据隐藏构建输出，首次编译可能需要数分钟。')
     run(
       'pnpm',
       [
@@ -328,6 +355,7 @@ function build(platform, version, output) {
     if (candidates.length !== 1) throw new Error('Expected one signed universal release APK')
     artifact = candidates[0]
   }
+  console.log(`正在验证 ${platform} 实际产物的标识、版本和架构。`)
   const evidence = validateBinary(artifact, platform, version)
   mkdirSync(output, { recursive: true })
   const file = `poke-life-${version}-${platform}.${platform === 'windows' ? 'exe' : 'apk'}`

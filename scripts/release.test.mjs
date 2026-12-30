@@ -15,6 +15,7 @@ import {
   inspectApk,
   inspectPe,
   inspectElf,
+  certificateDigest,
   validateManifest,
   verifyArtifacts,
   publishDraft,
@@ -137,6 +138,24 @@ test('APK native payload must contain real little-endian 64-bit ELF for each ABI
   }
   bytes[4] = 1
   assert.throws(() => inspectElf(bytes, 'x86_64'))
+})
+test('certificate parsing accepts legacy and SDK 37 signer labels but rejects ambiguity', () => {
+  const digest = '65c7821a0f438d2dcf819e8ca58ef4119d5b22c19aea9338499738b21dc656d0'
+  for (const label of ['Signer #1', 'V2 Signer:', 'V3 Signer:', 'V3.1 Signer:']) {
+    assert.equal(
+      certificateDigest(`Number of signers: 1\n${label} certificate SHA-256 digest: ${digest}\n`),
+      digest,
+    )
+  }
+  assert.throws(() => certificateDigest('no certificate'))
+  assert.throws(() =>
+    certificateDigest(`Number of signers: 2\nSigner #1 certificate SHA-256 digest: ${digest}`),
+  )
+  assert.throws(() =>
+    certificateDigest(
+      `V2 Signer: certificate SHA-256 digest: ${digest}\nV3 Signer: certificate SHA-256 digest: ${'a'.repeat(64)}`,
+    ),
+  )
 })
 function artifactSet(dir) {
   for (const platform of ['windows', 'android']) {
