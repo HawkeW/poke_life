@@ -14,6 +14,8 @@ import re
 import socket
 import sys
 
+sys.dont_write_bytecode = True  # Importing the unchanged module must not alter checked layout.
+ENTRY_STAGE = 'guard'
 
 def validate_config(config):
     root = config.get('root', '')
@@ -83,9 +85,11 @@ def configure(module, config):
 
 
 def main():
+    global ENTRY_STAGE
     if (sys.platform != 'linux' or os.geteuid() != 0 or len(sys.argv) != 5
             or os.environ.get('GITHUB_ACTIONS') != 'true' or os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted'):
         raise ValueError('isolated root fixture entry only')
+    ENTRY_STAGE = 'configuration'
     path = Path(sys.argv[1])
     info = path.lstat()
     if info.st_uid != 0 or info.st_mode & 0o077 or not path.is_file() or path.is_symlink():
@@ -94,17 +98,20 @@ def main():
     if path != Path(config['root']) / 'entry-config.json':
         raise ValueError('unexpected fixture configuration path')
     source = Path(config['root']) / 'install' / 'upgrade.py'
+    ENTRY_STAGE = 'load-unchanged-upgrade'
     spec = importlib.util.spec_from_file_location('unchanged_upgrade', source)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     configure(module, config)
     sys.argv = [str(source), *sys.argv[2:]]
+    ENTRY_STAGE = 'upgrade-main'
     module.main()
 
 
 if __name__ == '__main__':
     try:
         main()
-    except Exception:
-        print('Isolated upgrade entry failed; inspect synthetic audit.', file=sys.stderr)
+    except Exception as error:
+        print('Isolated upgrade entry failed: ' + json.dumps({'stage': ENTRY_STAGE,
+              'type': type(error).__name__, 'errno': error.errno if isinstance(error, OSError) else None}), file=sys.stderr)
         sys.exit(1)

@@ -32,6 +32,11 @@ class AdapterTests(unittest.TestCase):
             with self.subTest(field=field, value=value), self.assertRaises(ValueError):
                 entry.validate_config({**self.config, field: value})
 
+    def test_launcher_disables_bytecode_before_loading_checked_install(self):
+        path = str(Path(__file__).with_name('linux_acceptance_entry.py').resolve())
+        code = 'import runpy,sys; assert not sys.dont_write_bytecode; runpy.run_path(sys.argv[1],run_name="fixture"); assert sys.dont_write_bytecode'
+        subprocess.run([sys.executable, '-I', '-c', code, path], check=True, capture_output=True)
+
     def test_only_external_edges_are_mapped_to_loopback_and_fixture_backup(self):
         run, health = Mock(return_value='real-result'), Mock()
         module = types.SimpleNamespace(run=run, health=health, main=Mock(), upgrade=Mock())

@@ -184,7 +184,7 @@ def main():
             (install / filename).chmod(0o600)
             assert (install / filename).read_bytes() == Path(__file__).with_name(filename).read_bytes()
         wrapper = install / 'entry.sh'
-        wrapper.write_text('#!/bin/sh\nset -eu\nPATH=/usr/sbin:/usr/bin:/sbin:/bin\nexport PATH\nunset PYTHONPATH PYTHONHOME\nexec /usr/bin/python3 -I ' + str(install / 'linux_acceptance_entry.py') + ' ' + str(root / 'entry-config.json') + ' "$@"\n')
+        wrapper.write_text('#!/bin/sh\nset -eu\nPATH=/usr/sbin:/usr/bin:/sbin:/bin\nexport PATH\nunset PYTHONPATH PYTHONHOME\nexec /usr/bin/python3 -I -B ' + str(install / 'linux_acceptance_entry.py') + ' ' + str(root / 'entry-config.json') + ' "$@"\n')
         wrapper.chmod(0o700)
         secret = install / 'legacy-secret'
         secret.write_text('isolated-fixture-only')
@@ -306,6 +306,14 @@ def main():
             # Actual non-root -> restricted sudo -> fixed test wrapper -> unchanged main.
             outcome = run('runuser', '-u', user, '--', 'sudo', '-n', str(wrapper), image['sha'], checksum, image['id'], check=False)
             assert token not in outcome.stdout + outcome.stderr
+            if outcome.returncode != (0 if expected_result == 'success' else 1):
+                events = [json.loads(path.read_text()) for path in (root / 'state').glob('*.json')]
+                events = [{key: event.get(key) for key in ['stage', 'result', 'error', 'rollback_error']} for event in events if event['sha'] == image['sha']]
+                # Only our JSON diagnostic, never raw exception messages/command output.
+                prefix = 'Isolated upgrade entry failed: '
+                detail = outcome.stderr.strip()
+                entry_error = json.loads(detail[len(prefix):]) if detail.startswith(prefix) else {'stage': 'sudo-or-wrapper', 'type': 'unknown'}
+                print(json.dumps({'unexpected_exit': outcome.returncode, 'entry': entry_error, 'audit': events}), flush=True)
             assert outcome.returncode == (0 if expected_result == 'success' else 1)
             after = assert_state(module, expected_current['id'], port, expected_current['version'])
             assert after['ConmonPidFile'] != before['ConmonPidFile']
