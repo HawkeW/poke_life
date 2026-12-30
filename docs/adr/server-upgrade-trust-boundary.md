@@ -1,5 +1,7 @@
 # 手动服务器升级的身份、恢复与权限边界
 
+镜像 config 身份从导出 Docker save 归档的唯一 manifest.json 所引用的配置原始字节计算 SHA256，并核对引用路径摘要；不使用 Docker inspect Id 代替。containerd 存储下该 Id 可能是 OCI index/manifest 身份。验证器来自触发时受保护工作流源码，独立于选定服务器源码，拒绝重复归档条目、重复 JSON 键、多镜像及配置引用摘要不匹配。服务器原有 Podman config ID、平台、revision 和 tar 摘要门禁保持不变。
+
 状态：已实现，待审查及隔离 Linux 集成验收；不表示已部署。
 
 GitHub 工作流和部署入口来自触发时受保护 main，选定 tag/commit 仅进入无部署密钥的构建 runner。受保护 server-production 环境仅向独立部署 job 提供专用 SSH 凭据，服务器运行 root 拥有的固定入口。

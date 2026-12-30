@@ -27,6 +27,7 @@ jobs:
         run: |
           node --test scripts/server-upgrade.test.mjs
           python3 deploy/poke-life/test_upgrade.py
+          python3 scripts/test_server_image_config.py
           sh -n deploy/poke-life/upgrade.sh
       - id: resolve
         run: node scripts/server-upgrade.mjs resolve
@@ -45,6 +46,11 @@ jobs:
           cargo fmt --all --manifest-path apps/desktop/src-tauri/Cargo.toml --check
           cargo clippy --locked --manifest-path apps/desktop/src-tauri/Cargo.toml -p life-server --all-targets -- -D warnings
           cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml -p life-server
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          path: .deployment-tools
+          persist-credentials: false
       - name: Build and export linux amd64 image
         env:
           SOURCE_SHA: ${{ needs.resolve.outputs.sha }}
@@ -53,8 +59,7 @@ jobs:
           docker build --platform linux/amd64 --label "org.opencontainers.image.revision=$SOURCE_SHA" -f Dockerfile.sync -t "localhost/poke-life-sync:$SOURCE_SHA" .
           docker save -o artifact/image.tar "localhost/poke-life-sync:$SOURCE_SHA"
           SHA256=$(sha256sum artifact/image.tar | cut -d ' ' -f 1)
-          CONFIG_ID=$(docker image inspect --format '{{.Id}}' "localhost/poke-life-sync:$SOURCE_SHA")
-          CONFIG_ID=${CONFIG_ID#sha256:}
+          CONFIG_ID=$(python3 .deployment-tools/scripts/server-image-config.py artifact/image.tar)
           [[ "$CONFIG_ID" =~ ^[0-9a-f]{64}$ ]]
           jq -n --arg sha "$SOURCE_SHA" --arg sha256 "$SHA256" --arg config_id "$CONFIG_ID" '{sha:$sha,sha256:$sha256,config_id:$config_id}' > artifact/manifest.json
           cat artifact/manifest.json >> "$GITHUB_STEP_SUMMARY"
