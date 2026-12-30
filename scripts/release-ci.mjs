@@ -1,4 +1,4 @@
-import { appendFileSync, writeFileSync, rmSync } from 'node:fs'
+import { appendFileSync, writeFileSync, rmSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { checkSources, run } from './deploy-release.mjs'
 
@@ -26,7 +26,14 @@ try {
         run('git', ['rev-parse', 'HEAD'], { capture: true })
     )
       throw new Error('Publishing requires an existing version tag at HEAD')
-    appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\npublish=${publish}\n`)
+    const certificate = JSON.parse(
+      readFileSync('docs/releases/current.json', 'utf8'),
+    ).androidCertificateSha256
+    if (!/^[a-f\d]{64}$/.test(certificate ?? '')) throw new Error('Missing public certificate pin')
+    appendFileSync(
+      process.env.GITHUB_OUTPUT,
+      `version=${version}\npublish=${publish}\ncertificate=${certificate}\n`,
+    )
   } else if (mode === 'android-env') {
     if (!process.env.ANDROID_HOME) throw new Error('ANDROID_HOME missing')
     appendFileSync(

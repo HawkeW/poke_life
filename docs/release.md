@@ -45,7 +45,9 @@ Android `versionCode = major * 1000000 + minor * 1000 + patch`，沿用
 [Tauri 版本规则](https://v2.tauri.app/reference/config/#androidconfig)，minor/patch 限 0–999。
 
 GitHub `release` environment 配置下列 secrets（应沿用既有正式证书，本工具不生成新证书）：
-若配置了该环境的分支/标签限制，需允许 `main` 和 `v*`；仓库/组织策略需允许发布 job 申请 `contents:write`。
+受保护环境仅允许 `main` 分支和 `v[0-9]*.[0-9]*.[0-9]*` 标签模式；上下文检查再严格限制为稳定版本 `vX.Y.Z` 且属于 main。
+要求所有者 `HawkeW` 手动审批，禁止管理员绕过；允许所有者审核自己触发的运行，避免单一所有者无法完成审批。
+仓库/组织策略需允许发布 job 申请 `contents:write`。密钥只能设置在该 environment，不设置仓库级副本。
 
 | Secret                      | 内容                           |
 | --------------------------- | ------------------------------ |
@@ -64,8 +66,12 @@ CI 临时 keystore 权限 600，使用结束始终清理。PR/main 检查与 Win
 ## CI 与失败处理
 
 PR/main 自动执行既有前端、demo、资源测试与 Rust fmt/clippy/test，加上发布脚本测试。
-标签 `v*` 自动发布；手动从 main 运行 Release，填写相同版本，默认只保存两端 Actions artifacts；
+标签 `v*` 自动发布；手动从 main 运行 Release，填写相同版本，默认 `publish=false` 为纯验证：构建并签名双端、
+汇总重验实际标识/签名/架构/哈希，保存 `validated-release` artifact（含校验清单和中文说明），不创建 Release 或标签；
 只有明确选择 publish 才发布，且必须已有同版本标签指向当前提交。
+正式密钥的签名验证同样需要审批：在运行页点击 **Review deployments**，选择 `release`，由 `HawkeW` 审核提交后批准。
+审批前签名 job 不会执行或取得环境密钥；纯验证汇总 job 使用源码中的公共证书指纹，不接触环境或私钥。
+第三方 Actions 固定完整提交 SHA，更新时审查后再修改，不使用浮动标签。
 标签提交必须属于 main；两端构建都依赖检查成功。相同版本的标签/手动任务共用互斥组并排队，
 第二次遇到已有 Release 会拒绝覆盖，不自动替换资产。
 

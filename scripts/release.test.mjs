@@ -303,7 +303,11 @@ test('workflow YAML is valid, check gates both builds and publication; secrets s
   assert.equal(release.concurrency['cancel-in-progress'], false)
   assert.match(release.concurrency.group, /format\('v\{0\}'/)
   for (const platform of ['windows', 'android']) assert(release.jobs[platform].needs.includes('checks'))
-  assert.deepEqual(release.jobs.publish.needs, ['context', 'windows', 'android'])
+  assert.deepEqual(release.jobs.verify.needs, ['context', 'windows', 'android'])
+  assert.deepEqual(release.jobs.publish.needs, ['context', 'verify'])
+  assert.equal(JSON.stringify(release.jobs.verify).includes('secrets.'), false)
+  assert.equal(release.jobs.verify.environment, undefined)
+  assert(release.jobs.verify.steps.some((step) => step.run?.includes('--verify --version')))
   assert.equal(release.jobs.publish.permissions.contents, 'write')
   assert.equal(release.jobs.publish.if, "needs.context.outputs.publish == 'true'")
   assert.equal(JSON.stringify(release.jobs.windows).includes('secrets.'), false)
@@ -317,6 +321,8 @@ test('workflow YAML is valid, check gates both builds and publication; secrets s
   for (const workflow of [checks, release])
     for (const job of Object.values(workflow.jobs))
       for (const step of job.steps ?? []) {
+        if (step.uses)
+          assert.match(step.uses, /@[a-f\d]{40}$/, 'Actions must use immutable reviewed commits')
         assert(!/powershell|pwsh|\.ps1/i.test(step.run ?? ''))
         assert(!step.run?.includes('${{'), 'Untrusted context must be passed via environment')
       }

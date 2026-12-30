@@ -11,5 +11,8 @@ Windows/Android builder 分离，Android 私钥仅在受保护 environment 的�
 两个 builder 校验实际产物并记录提交与 SHA-256，单独发布 job 重新校验后创建完整草稿再公开。
 版本互斥和拒绝覆盖处理重复触发，失败草稿由维护者检查处理。
 
+`release` environment 仅允许 main 与版本标签，要求所有者手动审核且禁止管理员绕过；私钥只存环境 secrets。
+Actions 固定完整提交 SHA。手动默认纯验证，双端汇总校验 job 不使用私钥或受保护环境，发布 job 只在显式选择发布时运行。
+
 macOS 自动发布及 Windows Authenticode 不在本次范围。服务端保留独立显式入口，客户端发布不部署服务。
 操作、秘密名、验证范围与故障恢复见 [发布指南](../release.md)。
