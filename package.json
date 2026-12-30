@@ -20,6 +20,7 @@
     "format": "prettier --write apps/desktop/src apps/desktop/tools packages"
   },
   "devDependencies": {
+    "7zip-bin-full": "26.6.0",
     "@eslint/js": "^9",
     "@types/node": "^24",
     "eslint": "^9",

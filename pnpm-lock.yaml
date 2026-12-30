@@ -8,6 +8,9 @@ importers:
 
   .:
     devDependencies:
+      7zip-bin-full:
+        specifier: 26.6.0
+        version: 26.6.0
       '@eslint/js':
         specifier: ^9
         version: 9.39.5
@@ -120,6 +123,9 @@ importers:
         version: 0.180.0
 
 packages:
+
+  7zip-bin-full@26.6.0:
+    resolution: {integrity: sha512-onLp0qdVXO1PRceYv1UYeC7Yr3lqowqdmBDRS9SNFPjzxnvf/+j4J3tHw6Ybpzcy1wrGDHwJEb2rP4LzBY+eAw==}
 
   '@babel/helper-string-parser@7.29.20':
     resolution: {integrity: sha512-sPRQqeKNPZPktD7DhGmytVyH0Ay2SSAMww5db18ElaHSYjeQAJU6sDteBQSNRK9lJyOMPReVD5AzsFDAE2vhew==}
@@ -1560,6 +1566,8 @@ packages:
     resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
 
 snapshots:
+
+  7zip-bin-full@26.6.0: {}
 
   '@babel/helper-string-parser@7.29.20': {}
 

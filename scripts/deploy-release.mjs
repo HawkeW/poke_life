@@ -14,12 +14,14 @@ import {
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createRequire } from 'node:module'
 
 export const ROOT = fileURLToPath(new URL('../', import.meta.url))
 export const ID = 'com.oncew.pokelife'
 const TAURI = 'apps/desktop/src-tauri'
 const MANIFEST = `${TAURI}/Cargo.toml`
 const REPO = 'HawkeW/poke_life'
+const sevenZip = () => createRequire(import.meta.url)('7zip-bin-full').path7z
 const read = (file) => readFileSync(path.resolve(ROOT, file), 'utf8')
 const json = (file) => JSON.parse(read(file))
 export function run(
@@ -127,7 +129,7 @@ function tools(platform) {
   if (platform === 'windows') {
     if (process.platform !== 'win32' || process.arch !== 'x64')
       throw new Error('Windows NSIS requires Windows x64 with MSVC/WebView2/Windows SDK')
-    run('7z', ['i'], { capture: true })
+    run(sevenZip(), ['i'], { capture: true })
   }
   if (platform === 'android') {
     run('java', ['-version'], { capture: true })
@@ -242,7 +244,7 @@ export function validateBinary(file, platform, version) {
   }
   const dir = mkdtempSync(path.join(tmpdir(), 'poke-life-nsis-'))
   try {
-    run('7z', ['x', file, `-o${dir}`, '-y'], { capture: true })
+    run(sevenZip(), ['x', file, `-o${dir}`, '-y'], { capture: true })
     const candidates = filesUnder(dir).filter((p) => path.basename(p).toLowerCase() === 'poke-life.exe')
     if (candidates.length !== 1) throw new Error('NSIS must contain one poke-life.exe')
     inspectPe(readFileSync(candidates[0]), version)

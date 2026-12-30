@@ -20,11 +20,15 @@ import {
   run,
 } from './deploy-release.mjs'
 import { configureAndroidProject } from './android-project.mjs'
+import sevenZip from '7zip-bin-full'
 
 const version = JSON.parse(readFileSync(path.join(ROOT, 'apps/desktop/package.json'))).version
 const commit = 'a'.repeat(40)
 test('pnpm commands use the Node launcher without a shell on this platform', () => {
   assert.equal(run('pnpm', ['--version'], { capture: true }), '10.28.2')
+})
+test('bundled extractor supports NSIS rather than a limited 7za build', () => {
+  assert.match(run(sevenZip.path7z, ['i'], { capture: true }), /Nsis/i)
 })
 function temporary(t) {
   const dir = mkdtempSync(path.join(tmpdir(), 'poke-release-test-'))
