@@ -45,6 +45,7 @@ Android `versionCode = major * 1000000 + minor * 1000 + patch`，沿用
 [Tauri 版本规则](https://v2.tauri.app/reference/config/#androidconfig)，minor/patch 限 0–999。
 
 GitHub `release` environment 配置下列 secrets（应沿用既有正式证书，本工具不生成新证书）：
+若配置了该环境的分支/标签限制，需允许 `main` 和 `v*`；仓库/组织策略需允许发布 job 申请 `contents:write`。
 
 | Secret                      | 内容                           |
 | --------------------------- | ------------------------------ |
