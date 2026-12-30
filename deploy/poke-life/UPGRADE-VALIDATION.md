@@ -43,6 +43,6 @@ Python 的 Podman/容器检查 fixture 为按其裸 ID 输出形状构造的模�
 - old → new 真正成功；new → HTTP 503 bad 经实际 wait_verify 失败触发自动恢复 new，入口返回失败，验证 rolled-back/verify-new/verify-old 审计，不主动调用 recreate 伪造恢复。
 - 每轮核对 SHA/config ID/tar hash、旧镜像/版本/旧 unit、实际新备份、保留旧镜像，并逐行比对当前库及备份的合成账号和设备授权记录。
 
-测试适配器仅替换固定沙箱常量、备份 unit 名和外部网络边界：健康 URL 映射同一个 loopback health，WebSocket 使用 loopback 合成授权 fixture（真实 101/ready/错误 token 拒绝，但无 TLS）。不替换 main、upgrade、审批、归档校验、备份校验、审计、recreate 或自动恢复代码。只创建随机账号/组、`/opt/poke-life-acceptance-*`、临时 sudoers、独立 unit/镜像及合成 SQLite，在 finally 清理；不能在现有服务器执行。
+测试适配器仅替换固定沙箱常量、备份 unit 名和外部网络边界：健康 URL 映射同一个 loopback health，WebSocket 使用 loopback 合成授权 fixture（真实 101/ready/错误 token 拒绝，但无 TLS）。不替换 main、upgrade、审批、归档校验、备份校验、审计、recreate 或自动恢复代码。只创建随机账号/组、`/var/lib/poke-life-acceptance-*`、临时 sudoers、独立 unit/镜像及合成 SQLite，在 finally 清理；不能在现有服务器执行。
 
 仍未覆盖且不安全伪装为通过：生产固定 wrapper 安装/SSH/主机公钥、实际公网 TLS/nginx 路径/限流、真实 life-server 授权协议和跨版本数据库迁移、断电/SIGKILL/SSH 中断恢复。临时 sudo 测试不证明生产规则已安装；合成 SQLite 不证明 0.4.3 升级兼容；Ubuntu runner 不证明生产 SELinux 的 :Z relabel/enforcement。ENOSPC/EIO/只读仅保留单元故障注入，不在 runner 系统盘制造故障。Linux 流程未运行，其可执行代码不算通过证据；每个精确旧 config ID/新 SHA 的迁移与旧镜像重新打开证据仍是独立审批门禁，默认不批准。

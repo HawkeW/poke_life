@@ -104,4 +104,4 @@ Python 测试用临时目录、真实 SQLite 验证与 mock 命令，不连接�
 
 合成 SQLite 含一个非管理员 accounts 记录和一个 devices 授权摘要；健康接口实际只读查表，回环 WebSocket 根据该摘要授权并发送 ready，同时检查错误 token 被拒绝。临时 root oneshot 备份服务使用 SQLite backup API，真正由 upgrade.backup 启动、检查成功和新文件完整性。精确 old-ID/new-SHA 审批只写沙箱 root-only JSON。第一轮 old → new 必须成功；第二轮 new → bad 在 HTTP 503 验收失败后必须由入口自动恢复 new，命令仍返回失败。两轮都核对审计 SHA/config ID/tar hash、旧镜像和旧版本、原 unit、实际新备份、success/rolled-back 及失败阶段，并比对当前数据库和备份中的全部合成账号/授权记录。不会用主动 recreate 冒充自动回滚。
 
-测试只创建随机命名账号/组、`/opt/poke-life-acceptance-*`、临时 sudoers、独立服务和测试镜像，finally 清理；不使用生产 wrapper 路径，不连接任何生产地址，也不配置 SSH 或真实凭据。外部依赖的边界：回环 fixture 不代表生产 TLS、nginx 路径/限流或真实 life-server 授权协议全链路；临时 sudo 规则不证明生产安装和 SSH 主机公钥配置正确；合成数据库不证明 0.4.3 到目标版本迁移兼容；Ubuntu runner 不证明生产 SELinux 的 :Z relabel/enforcement。审计 ENOSPC/EIO/只读仍为定向单元故障注入，未在 runner 系统盘制造故障。上述生产前门禁保持不变。
+测试只创建随机命名账号/组、`/var/lib/poke-life-acceptance-*`、临时 sudoers、独立服务和测试镜像，finally 清理；不使用生产 wrapper 路径，不连接任何生产地址，也不配置 SSH 或真实凭据。外部依赖的边界：回环 fixture 不代表生产 TLS、nginx 路径/限流或真实 life-server 授权协议全链路；临时 sudo 规则不证明生产安装和 SSH 主机公钥配置正确；合成数据库不证明 0.4.3 到目标版本迁移兼容；Ubuntu runner 不证明生产 SELinux 的 :Z relabel/enforcement。审计 ENOSPC/EIO/只读仍为定向单元故障注入，未在 runner 系统盘制造故障。上述生产前门禁保持不变。

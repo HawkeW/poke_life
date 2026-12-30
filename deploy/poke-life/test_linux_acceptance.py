@@ -22,7 +22,7 @@ spec.loader.exec_module(acceptance)
 class AdapterTests(unittest.TestCase):
     def setUp(self):
         suffix = 'a' * 12
-        self.config = dict(root='/opt/poke-life-acceptance-' + suffix, port=48000,
+        self.config = dict(root='/var/lib/poke-life-acceptance-' + suffix, port=48000,
                            name='poke-accept-' + suffix, user='plu' + suffix,
                            group='plg' + suffix, backup_name='poke-accept-backup-' + suffix)
 

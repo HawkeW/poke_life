@@ -17,7 +17,7 @@ import sys
 
 def validate_config(config):
     root = config.get('root', '')
-    match = re.fullmatch(r'/opt/poke-life-acceptance-([0-9a-f]{12})', root)
+    match = re.fullmatch(r'/var/lib/poke-life-acceptance-([0-9a-f]{12})', root)
     if not match or type(config.get('port')) is not int or not 1024 <= config['port'] <= 65535:
         raise ValueError('invalid isolated fixture configuration')
     suffix = match.group(1)

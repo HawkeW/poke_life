@@ -157,7 +157,12 @@ def main():
     suffix = uuid.uuid4().hex[:12]
     name, backup_name = 'poke-accept-' + suffix, 'poke-accept-backup-' + suffix
     user, group = 'plu' + suffix, 'plg' + suffix
-    root = Path('/opt') / ('poke-life-acceptance-' + suffix)
+    base = Path('/var/lib')
+    for ancestor in [base, *base.parents]:
+        info = ancestor.lstat()
+        if not ancestor.is_dir() or ancestor.is_symlink() or info.st_uid != 0 or info.st_mode & 0o022:
+            raise ValueError('unsafe isolated fixture ancestor: ' + str(ancestor))
+    root = base / ('poke-life-acceptance-' + suffix)
     root.mkdir(mode=0o711)
     root.chmod(0o711)
     unit = Path('/etc/systemd/system') / (name + '.service')
@@ -324,7 +329,7 @@ def main():
         run('userdel', user, check=False)
         run('groupdel', user, check=False)
         run('groupdel', group, check=False)
-        assert root.parent == Path('/opt') and root.name == 'poke-life-acceptance-' + suffix
+        assert root.parent == base and root.name == 'poke-life-acceptance-' + suffix
         shutil.rmtree(root)
 
 
