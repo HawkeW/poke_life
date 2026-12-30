@@ -1,5 +1,7 @@
 # Android 体验版 v0.5.3
 
+正式签名 APK、统一包名 `com.oncew.pokelife` 及 CI 见[发布指南](release.md)。包名变更后系统视为新应用，旧包可并存，不修改旧数据；已有进度使用现有云同步。
+
 启动后直接进入小屋。单指拖动转动视角，双指缩放，点门去小星球。点「今日任务」展开清单，点头像看经验。设置中可安排一次 45 分钟后小憩或 1 小时后喝水，后一项会替换前一项。系统省电策略可能延迟通知。拒绝通知权限不影响打卡。
 
 手机、Windows 和 Mac 默认分别存档，可在设置中启用[存档同步](sync.md)，交换连接后的喝水、新任务、模板和技能。退出应用后进度保留，清除应用数据或卸载可能丢失本机进度。调试包仅供测试，覆盖安装时请使用相同签名。电脑上的 Agent CLI 也会通过该电脑的连接设置补传任务。已有 v0.4.0 调试 APK 不包含 v0.4.1 至 v0.4.3 功能，需要重新构建。
@@ -30,7 +32,7 @@ pnpm android:apk
 
 ```sh
 adb install -r apps/desktop/src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk
-adb shell am start -n com.hawkew.pokelife/.MainActivity
+adb shell am start -n com.oncew.pokelife/.MainActivity
 ```
 
 1. 竖屏进入工位，旋转、缩放，点门去小星球，再回办公室。

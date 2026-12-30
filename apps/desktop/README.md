@@ -39,8 +39,10 @@ v0.3.4 的小屋会自动接收[本机 CLI](../../docs/cli.md) 的任务更新�
 
 每台电脑有一份独立的 SQLite 存档。托盘、桌宠和小屋共用杯数，任务和经验也会保留。可以离线使用；连接同步服务后交换绑定后的新进度，不自动合并旧历史或浏览器原型记录。可在设置中导出一致备份并预览恢复，详见[备份与恢复](../../docs/sync.md#备份与恢复)。手动复制数据库前请先从托盘完全退出。
 
-- Windows 存在 `%APPDATA%\com.hawkew.pokelife\life.sqlite3`。
-- macOS 存在 `~/Library/Application Support/com.hawkew.pokelife/life.sqlite3`。
+- Windows 存在 `%APPDATA%\com.oncew.pokelife\life.sqlite3`，CLI 默认使用同一目录。
+- macOS 存在 `~/Library/Application Support/com.oncew.pokelife/life.sqlite3`。
+
+本轮统一应用标识；系统视为新应用，不探测、复制或修改旧应用数据。需要已有进度时使用现有云同步。
 
 首次打开 v0.2 存档时自动升级到数据库版本 2，保留旧任务、历史杯数和人生等级。升级前建议先备份，回退旧程序需要恢复旧版备份。旧记录不追发达标奖励或摆件，升级后首次达标才会收到。详见[经验迁移](../../docs/adr/0012-native-grants.md)。
 
@@ -57,7 +59,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Tauri 启动 Vite 开发服务器，使用 `127.0.0.1:1420`。入口为 `pet.html` 和 `index.html`。两个页面均依赖 Tauri 的原生接口。单独执行 `pnpm web` 会把生产前端构建到 `apps/desktop/dist/`。桌面版沿用 v0.2 的应用标识和存档位置。运行开发版前请退出已运行的正式版，以免触发单实例逻辑。
+Tauri 启动 Vite 开发服务器，使用 `127.0.0.1:1420`。入口为 `pet.html` 和 `index.html`。两个页面均依赖 Tauri 的原生接口。单独执行 `pnpm web` 会把生产前端构建到 `apps/desktop/dist/`。桌面版应用标识为 `com.oncew.pokelife`。运行开发版前请退出已运行的正式版，以免触发单实例逻辑。
 
 ## 测试与打包
 
@@ -84,7 +86,7 @@ rustup target add aarch64-apple-darwin x86_64-apple-darwin
 pnpm build --target universal-apple-darwin --bundles dmg
 ```
 
-[Desktop builds](../../.github/workflows/desktop.yml) 支持手动运行、相关目录的 PR 和 `desktop-v*` 标签。两个平台各自保存桌面安装包和独立的 CLI 与技能压缩包。当前没有配置正式分发签名或 macOS 公证，透明桌宠在 macOS 使用私有 API。
+[Checks](../../.github/workflows/check.yml) 在 PR/main 自动检查。[Release](../../.github/workflows/release.yml) 从 `v*` 标签或 main 手动构建 Windows x64 NSIS 与正式签名 Android 通用 APK，全部验证后统一发布。Node.js 一条命令、secrets 和限制见[发布指南](../../docs/release.md)。Windows 尚无 Authenticode 签名，macOS 可本地构建，未纳入这套双端发布；透明桌宠在 macOS 使用私有 API。
 
 ## 更新桌宠动作
 

@@ -1,0 +1,283 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { parse as yaml } from 'yaml'
+import {
+  ID,
+  ROOT,
+  parse,
+  versionCode,
+  checkSources,
+  inspectApk,
+  inspectPe,
+  validateManifest,
+  verifyArtifacts,
+  publishDraft,
+  run,
+} from './deploy-release.mjs'
+import { configureAndroidProject } from './android-project.mjs'
+
+const version = JSON.parse(readFileSync(path.join(ROOT, 'apps/desktop/package.json'))).version
+const commit = 'a'.repeat(40)
+test('pnpm commands use the Node launcher without a shell on this platform', () => {
+  assert.equal(run('pnpm', ['--version'], { capture: true }), '10.28.2')
+})
+function temporary(t) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'poke-release-test-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  return dir
+}
+test('requires explicit mode and stable version; rejects ambiguous/unsafe arguments', () => {
+  for (const args of [
+    [],
+    ['--local'],
+    ['--publish', '--version', '../1'],
+    ['--local', '--publish', '--version', version],
+    ['--ci-build', '--version', version],
+    ['--local', '--version', version, '--platform', 'macos'],
+    ['--local', '--version', version, '--unknown'],
+  ])
+    assert.throws(() => parse(args))
+  assert.equal(parse(['--dry-run', '--version', version]).mode, 'dry-run')
+})
+test('version matches the Tauri Android formula and rejects overflow/collisions', () => {
+  assert.equal(versionCode('0.5.3'), 5003)
+  assert.equal(versionCode('1.2.3'), 1002003)
+  for (const value of ['0.0.0', '1.1000.1', '1.1.1000', '2101.0.0']) assert.throws(() => versionCode(value))
+})
+test('all shipping source versions, IDs, CLI directory and icons agree', () => {
+  checkSources(version)
+  assert.throws(() => checkSources('0.0.1'))
+  const manifest = JSON.parse(readFileSync(path.join(ROOT, 'docs/releases/current.json')))
+  assert.equal(manifest.desktopIdentifier, ID)
+  assert.equal(manifest.androidApplicationId, ID)
+  assert.equal(manifest.version, version)
+  assert.equal(manifest.androidVersionCode, versionCode(version))
+})
+test('generated Gradle and native paths are corrected idempotently without storing secrets', (t) => {
+  const dir = temporary(t),
+    old = 'com.example.stale'
+  mkdirSync(path.join(dir, 'app/src/main/java/com/example/stale'), { recursive: true })
+  writeFileSync(
+    path.join(dir, 'app/build.gradle.kts'),
+    `android { namespace = "${old}"\n defaultConfig { applicationId = "${old}" } }`,
+  )
+  writeFileSync(
+    path.join(dir, 'app/src/main/java/com/example/stale/MainActivity.kt'),
+    `package ${old}\nclass MainActivity`,
+  )
+  configureAndroidProject(dir)
+  const once = readFileSync(path.join(dir, 'app/build.gradle.kts'), 'utf8')
+  configureAndroidProject(dir)
+  assert.equal(readFileSync(path.join(dir, 'app/build.gradle.kts'), 'utf8'), once)
+  assert.match(once, /namespace = "com.oncew.pokelife"/)
+  assert.match(once, /applicationId = "com.oncew.pokelife"/)
+  assert.match(once, /System.getenv\("ANDROID_KEYSTORE_PASSWORD"\)/)
+  assert.match(
+    readFileSync(path.join(dir, 'app/src/main/java/com/oncew/pokelife/MainActivity.kt'), 'utf8'),
+    /^package com.oncew.pokelife/,
+  )
+  assert.equal(existsSync(path.join(dir, 'app/src/main/java/com/example/stale/MainActivity.kt')), false)
+})
+test('incompatible Android templates fail rather than silently produce the wrong ID', (t) => {
+  const dir = temporary(t)
+  mkdirSync(path.join(dir, 'app'))
+  writeFileSync(path.join(dir, 'app/build.gradle.kts'), 'android {}')
+  assert.throws(() => configureAndroidProject(dir), /namespace/)
+})
+const badging = (v = version) =>
+  `package: name='${ID}' versionCode='${versionCode(v)}' versionName='${v}'\nnative-code: 'arm64-v8a' 'x86_64'\n`
+test('real APK badging contract rejects wrong ID/version, ABI omissions and debug builds', () => {
+  inspectApk(badging(), version)
+  for (const data of [
+    badging().replace(ID, 'com.example.wrong'),
+    badging('0.0.1'),
+    badging().replace(" 'x86_64'", ''),
+    badging() + 'application-debuggable',
+  ])
+    assert.throws(() => inspectApk(data, version))
+})
+test('PE validation checks x64, embedded identifier and fixed version resource', () => {
+  const bytes = Buffer.alloc(256)
+  bytes.write('MZ')
+  bytes.writeUInt32LE(64, 0x3c)
+  bytes.write('PE\0\0', 64)
+  bytes.writeUInt16LE(0x8664, 68)
+  bytes.write(ID, 80)
+  bytes.writeUInt32LE(0xfeef04bd, 128)
+  const [major, minor, patch] = version.split('.').map(Number)
+  bytes.writeUInt32LE((major << 16) + minor, 136)
+  bytes.writeUInt32LE(patch << 16, 140)
+  inspectPe(bytes, version)
+  assert.throws(() => inspectPe(bytes, '0.0.1'), /version/)
+  bytes.writeUInt16LE(0x14c, 68)
+  assert.throws(() => inspectPe(bytes, version), /x64/)
+})
+function artifactSet(dir) {
+  for (const platform of ['windows', 'android']) {
+    const file = `poke-life-${version}-${platform}.${platform === 'windows' ? 'exe' : 'apk'}`
+    writeFileSync(path.join(dir, file), platform)
+    writeFileSync(
+      path.join(dir, `${platform}.json`),
+      JSON.stringify({
+        schema: 1,
+        platform,
+        identifier: ID,
+        version,
+        commit,
+        file,
+        sha256: createHash('sha256').update(platform).digest('hex'),
+      }),
+    )
+  }
+}
+test('assembly writes Chinese notes/checksums only after both artifacts verify', (t) => {
+  const dir = temporary(t)
+  artifactSet(dir)
+  const inspected = []
+  verifyArtifacts(dir, version, commit, (file, platform) => inspected.push(platform))
+  assert(inspected.includes('android'))
+  assert.match(readFileSync(path.join(dir, 'release-notes.md'), 'utf8'), /小满日常/)
+  assert.equal(readFileSync(path.join(dir, 'SHA256SUMS.txt'), 'utf8').trim().split('\n').length, 2)
+})
+test('assembly rejects checksum changes, mixed commits and missing partner artifacts', (t) => {
+  const dir = temporary(t)
+  artifactSet(dir)
+  assert.throws(() => verifyArtifacts(dir, version, 'b'.repeat(40), () => {}), /manifest/)
+  writeFileSync(path.join(dir, `poke-life-${version}-android.apk`), 'tampered')
+  assert.throws(() => verifyArtifacts(dir, version, commit, () => {}), /checksum/)
+  rmSync(path.join(dir, 'android.json'))
+  assert.throws(() => verifyArtifacts(dir, version, commit, () => {}))
+  assert.equal(existsSync(path.join(dir, 'SHA256SUMS.txt')), false)
+})
+test('untrusted artifact manifests cannot select arbitrary filesystem assets', () => {
+  assert.throws(() =>
+    validateManifest(
+      {
+        schema: 1,
+        platform: 'android',
+        identifier: ID,
+        version,
+        commit,
+        file: '../secret',
+        sha256: 'a'.repeat(64),
+      },
+      { platform: 'android', version, sourceCommit: commit },
+    ),
+  )
+})
+function mockPublisher({ existing = false, incomplete = false, uploadFailure = false } = {}) {
+  const calls = []
+  const execute = (_command, args) => {
+    calls.push(args)
+    if (args[0] === 'api') return JSON.stringify(existing ? [{ tag_name: `v${version}` }] : [])
+    if (args[1] === 'create' && uploadFailure) throw new Error('simulated network failure')
+    if (args[1] === 'view')
+      return JSON.stringify({
+        isDraft: true,
+        assets: incomplete
+          ? []
+          : [
+              `poke-life-${version}-windows.exe`,
+              `poke-life-${version}-android.apk`,
+              'SHA256SUMS.txt',
+              'windows.json',
+              'android.json',
+            ].map((name) => ({ name, size: 100 })),
+      })
+    return ''
+  }
+  return { calls, execute }
+}
+test('simulated publication creates draft, verifies complete assets, then publishes once', () => {
+  const { calls, execute } = mockPublisher()
+  publishDraft('fake-artifacts', version, commit, execute)
+  assert(calls.find((args) => args[1] === 'create').includes('--draft'))
+  assert.equal(calls.at(-1)[1], 'edit')
+  assert(calls.at(-1).includes('--draft=false'))
+})
+test('duplicate release, partial upload or missing assets never reach public publication', () => {
+  for (const options of [{ existing: true }, { incomplete: true }, { uploadFailure: true }]) {
+    const { calls, execute } = mockPublisher(options)
+    assert.throws(() => publishDraft('fake-artifacts', version, commit, execute))
+    assert.equal(
+      calls.some((args) => args[1] === 'edit'),
+      false,
+    )
+  }
+})
+test('dry-run executes without tools, credentials, network or artifacts', (t) => {
+  const dir = path.join(temporary(t), 'never-created')
+  const result = spawnSync(
+    process.execPath,
+    ['scripts/deploy-release.mjs', '--dry-run', '--version', version, '--artifacts', dir],
+    { cwd: ROOT, encoding: 'utf8' },
+  )
+  assert.equal(result.status, 0, result.stderr)
+  assert.equal(JSON.parse(result.stdout).networkOrWrites, false)
+  assert.equal(existsSync(dir), false)
+})
+test('CI signing helper isolates and cleans temporary keystore without logging its content', (t) => {
+  const dir = temporary(t)
+  const content = 'isolated-test-keystore-not-a-real-key'
+  const env = {
+    ...process.env,
+    RUNNER_TEMP: dir,
+    GITHUB_ENV: path.join(dir, 'github-env'),
+    ANDROID_KEYSTORE_BASE64: Buffer.from(content).toString('base64'),
+  }
+  const invoke = (mode) =>
+    spawnSync(process.execPath, ['scripts/release-ci.mjs', mode], { cwd: ROOT, env, encoding: 'utf8' })
+  const created = invoke('keystore')
+  assert.equal(created.status, 0, created.stderr)
+  assert.equal(created.stdout + created.stderr, '')
+  assert.equal(readFileSync(path.join(dir, 'poke-life-release.jks'), 'utf8'), content)
+  assert.equal(readFileSync(env.GITHUB_ENV, 'utf8').includes(content), false)
+  assert.notEqual(invoke('keystore').status, 0, 'Never overwrite an existing private key')
+  assert.equal(invoke('clean-keystore').status, 0)
+  assert.equal(existsSync(path.join(dir, 'poke-life-release.jks')), false)
+})
+test('CI context rejects PRs and malformed versions before any git/network operations', () => {
+  for (const env of [
+    { GITHUB_EVENT_NAME: 'pull_request', GITHUB_REF: 'refs/pull/1/merge', RELEASE_VERSION: version },
+    { GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/tags/v1.0.0;anything' },
+  ]) {
+    const result = spawnSync(process.execPath, ['scripts/release-ci.mjs', 'context'], {
+      cwd: ROOT,
+      env: { ...process.env, ...env },
+      encoding: 'utf8',
+    })
+    assert.notEqual(result.status, 0)
+    assert.match(result.stderr, /Invalid release version|Manual builds must run from main/)
+  }
+})
+test('workflow YAML is valid, check gates both builds and publication; secrets stay isolated', () => {
+  const checks = yaml(readFileSync(path.join(ROOT, '.github/workflows/check.yml'), 'utf8'))
+  const release = yaml(readFileSync(path.join(ROOT, '.github/workflows/release.yml'), 'utf8'))
+  assert('pull_request' in checks.on && 'main' === checks.on.push.branches[0])
+  assert.equal(checks.permissions.contents, 'read')
+  assert.equal(release.concurrency['cancel-in-progress'], false)
+  assert.match(release.concurrency.group, /format\('v\{0\}'/)
+  for (const platform of ['windows', 'android']) assert(release.jobs[platform].needs.includes('checks'))
+  assert.deepEqual(release.jobs.publish.needs, ['context', 'windows', 'android'])
+  assert.equal(release.jobs.publish.permissions.contents, 'write')
+  assert.equal(release.jobs.publish.if, "needs.context.outputs.publish == 'true'")
+  assert.equal(JSON.stringify(release.jobs.windows).includes('secrets.'), false)
+  assert.equal(JSON.stringify(checks).includes('secrets.'), false)
+  assert.equal(JSON.stringify(release.jobs.publish).includes('KEYSTORE'), false)
+  assert(
+    release.jobs.android.steps.some(
+      (step) => step.if === 'always()' && step.run.includes('clean-keystore'),
+    ),
+  )
+  for (const workflow of [checks, release])
+    for (const job of Object.values(workflow.jobs))
+      for (const step of job.steps ?? []) {
+        assert(!/powershell|pwsh|\.ps1/i.test(step.run ?? ''))
+        assert(!step.run?.includes('${{'), 'Untrusted context must be passed via environment')
+      }
+})

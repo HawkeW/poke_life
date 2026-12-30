@@ -6,7 +6,7 @@ const delay = (ms) => new Promise((r) => setTimeout(r, ms))
 const freePort = () => new Promise((resolve) => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const port = s.address().port; s.close(() => resolve(port)) }) })
 ;(async () => {
   const { identifier } = JSON.parse(fs.readFileSync(path.join(dir, 'qa.json')))
-  assert(identifier.startsWith('com.hawkew.pokelife.qa053'))
+  assert(identifier.startsWith('com.oncew.pokelife.qa053'))
   const source = process.env.GROWTH_QA_EXE
   assert(source, 'Set GROWTH_QA_EXE to the uniquely identified QA build')
   const exe = path.join(dir, 'growth-qa.exe'), appData = path.join(process.env.APPDATA, identifier)

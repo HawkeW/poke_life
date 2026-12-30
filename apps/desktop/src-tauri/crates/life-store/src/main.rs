@@ -47,7 +47,7 @@ fn open() -> Result<Store> {
         Some(_) => return Err("POKE_LIFE_DATA_DIR 不能为空".into()),
         None => dirs::data_dir()
             .ok_or("找不到应用数据目录")?
-            .join("com.hawkew.pokelife"),
+            .join("com.oncew.pokelife"),
     };
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Store::open(&dir.join("life.sqlite3"))

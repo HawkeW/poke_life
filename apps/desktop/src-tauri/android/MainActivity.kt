@@ -1,4 +1,4 @@
-package com.hawkew.pokelife
+package com.oncew.pokelife
 
 import android.os.Bundle
 import android.view.View

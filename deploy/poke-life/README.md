@@ -2,6 +2,8 @@
 
 ## 当前入口
 
+已有首次安装脚本另有独立 Node.js 入口 `pnpm deploy:server --dry-run`；仅在目标 Linux 主机显式使用 `--execute-local-initial-install` 才执行。客户端发布不会调用，详见[发布指南](../../docs/release.md)。
+
 - 公网：`https://notes.oncew.com/poke-life`
 - 健康检查：`https://notes.oncew.com/poke-life/health`，正常返回 `ok`。
 - 客户端默认值：`apps/desktop/src/config.ts` 的 `defaultSyncServer`。Windows、macOS、Android 共用；新构建无需额外环境变量。

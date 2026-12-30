@@ -1,7 +1,7 @@
 {
   "productName": "Poke Life",
   "version": "0.5.3",
-  "identifier": "com.hawkew.pokelife",
+  "identifier": "com.oncew.pokelife",
   "build": {
     "beforeDevCommand": "pnpm dev:web",
     "devUrl": "http://127.0.0.1:1420",
