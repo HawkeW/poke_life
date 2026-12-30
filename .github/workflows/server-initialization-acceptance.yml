@@ -16,4 +16,5 @@ jobs:
           node --test scripts/server-preflight.test.mjs scripts/server-upgrade.test.mjs
           python3 -B deploy/poke-life/test_initialization.py
           python3 -B deploy/poke-life/test_preflight.py
+          python3 -B deploy/poke-life/test_linux_acceptance.py
       - run: sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT python3 -I -B deploy/poke-life/linux_initialization_acceptance.py --isolated-runner

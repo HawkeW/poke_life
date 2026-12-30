@@ -20,6 +20,12 @@ spec.loader.exec_module(acceptance)
 
 
 class AdapterTests(unittest.TestCase):
+    def test_initialization_fixture_uses_shared_identity_contract(self):
+        spec = importlib.util.spec_from_file_location('initialization_fixture', Path(__file__).with_name('linux_initialization_acceptance.py'))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        entry.validate_config(module.fixture_config('a' * 12, 48000))
+
     def setUp(self):
         suffix = 'a' * 12
         self.config = dict(root='/var/lib/poke-life-acceptance-' + suffix, port=48000,

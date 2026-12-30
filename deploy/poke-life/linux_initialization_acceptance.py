@@ -34,6 +34,11 @@ def port():
 def snapshot(paths):
     return {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for folder in paths for path in folder.rglob('*') if path.is_file()}
 
+def fixture_config(suffix, http_port):
+    return dict(root='/var/lib/poke-life-acceptance-' + suffix, name='poke-accept-' + suffix,
+                user='plu' + suffix, group='plg' + suffix, port=http_port,
+                backup_name='poke-accept-backup-' + suffix)
+
 def main():
     if sys.argv[1:] != ['--isolated-runner'] or sys.platform != 'linux' or os.geteuid() != 0 or os.environ.get('GITHUB_ACTIONS') != 'true' or os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted':
         raise SystemExit('Disposable GitHub-hosted Linux runner required')
@@ -57,7 +62,8 @@ def main():
         run('ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', str(root / 'host'))
         http_port, ssh_port = port(), port()
         while ssh_port == http_port: ssh_port = port()
-        config = dict(root=str(root), name=name, user=user, group=group, port=http_port, backup_name=name + '-backup')
+        config = fixture_config(suffix, http_port)
+        load('validate_fixture', base / 'linux_acceptance_entry.py').validate_config(config)
         # Only sandbox constants/external paths differ; production source stays unchanged.
         with (source / 'upgrade.py').open('a') as output:
             output.write('\nimport importlib.util as _iu\nimport types as _types\n_s=_iu.spec_from_file_location("adapter",' + repr(str(source / 'linux_acceptance_entry.py')) + ')\n_a=_iu.module_from_spec(_s); _s.loader.exec_module(_a)\n_m=_types.SimpleNamespace(**globals()); _a.configure(_m,' + repr(config) + ')\nglobals().update(vars(_m))\n_secure=secure\ndef secure(path):\n p=str(path)\n return _secure(Path(' + repr(str(root / 'install')) + ')/Path(p).name if p.startswith("/opt/poke-life/") else path)\n_run=run\ndef run(*args):\n return _run(*((' + repr(name + '.timer') + ' if item=="poke-life-backup.timer" else item) for item in args))\n')
