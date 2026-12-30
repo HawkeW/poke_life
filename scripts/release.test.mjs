@@ -351,6 +351,7 @@ test('workflow YAML is valid, check gates both builds and publication; secrets s
   assert(release.jobs.android.needs.includes('android-sdk'))
   assert.equal(release.jobs['android-sdk'].environment, undefined)
   assert.equal(JSON.stringify(release.jobs['android-sdk']).includes('secrets.'), false)
+  assert(release.jobs['android-sdk'].steps.some((step) => step.run === 'pnpm android:apk'))
   assert.deepEqual(release.jobs.publish.needs, ['context', 'verify'])
   assert.equal(JSON.stringify(release.jobs.verify).includes('secrets.'), false)
   assert.equal(release.jobs.verify.environment, undefined)

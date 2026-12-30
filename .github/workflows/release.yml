@@ -83,11 +83,11 @@ jobs:
       - run: node scripts/release-ci.mjs android-env
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
       - run: pnpm install --frozen-lockfile
       - run: pnpm android:init
-      - run: node scripts/prepare-android.mjs
-      - run: ./gradlew :app:checkReleaseAarMetadata --no-daemon
-        working-directory: apps/desktop/src-tauri/gen/android
+      - run: pnpm android:apk
   android:
     needs: [context, checks, android-sdk]
     runs-on: ubuntu-latest
