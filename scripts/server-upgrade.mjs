@@ -1,0 +1,40 @@
+import { execFileSync } from 'node:child_process'
+import { appendFileSync, chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+const run = (command, args, options = {}) => execFileSync(command, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...options }).trim()
+export function resolveTarget(value, git = run) {
+  if (!/^(?:[a-f0-9]{40}|refs\/tags\/[A-Za-z0-9][A-Za-z0-9._/-]{0,120})$/.test(value) || value.includes('..') || value.includes('//')) throw new Error('Use a full commit SHA or refs/tags/<tag>')
+  const sha = git('git', ['rev-parse', '--verify', '--end-of-options', `${value}^{commit}`])
+  if (!/^[a-f0-9]{40}$/.test(sha)) throw new Error('Invalid resolved commit')
+  return sha
+}
+export function validateConnection(env) {
+  if (!/^(?:[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?)$/.test(env.SERVER_HOST ?? '') || !/^[a-z_][a-z0-9_-]{0,31}$/.test(env.SERVER_USER ?? '') || env.SERVER_USER === 'root' || !/^\d{1,5}$/.test(env.SERVER_PORT ?? '') || +env.SERVER_PORT < 1 || +env.SERVER_PORT > 65535 || !env.SERVER_KNOWN_HOSTS?.trim() || !env.SERVER_SSH_KEY?.trim()) throw new Error('Missing or invalid dedicated SSH configuration')
+}
+export function deploy(env = process.env) {
+  validateConnection(env)
+  const manifest = JSON.parse(readFileSync('artifact/manifest.json', 'utf8'))
+  if (!/^[a-f0-9]{40}$/.test(manifest.sha) || manifest.sha !== env.EXPECTED_SHA || !/^[a-f0-9]{64}$/.test(manifest.sha256) || !/^sha256:[a-f0-9]{64}$/.test(manifest.digest)) throw new Error('Invalid artifact identity')
+  const folder = mkdtempSync(join(tmpdir(), 'poke-life-ssh-'))
+  chmodSync(folder, 0o700)
+  try {
+    const key = join(folder, 'key'), hosts = join(folder, 'known_hosts')
+    writeFileSync(key, env.SERVER_SSH_KEY + '\n', { mode: 0o600 })
+    writeFileSync(hosts, env.SERVER_KNOWN_HOSTS + '\n', { mode: 0o600 })
+    const options = ['-i', key, '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', `UserKnownHostsFile=${hosts}`, '-o', 'GlobalKnownHostsFile=/dev/null', '-o', 'ConnectTimeout=15']
+    const host = `${env.SERVER_USER}@${env.SERVER_HOST}`
+    // Only validated hex enters the remote shell. No selected source is executed here.
+    run('scp', [...options, '-P', env.SERVER_PORT, 'artifact/image.tar', `${host}:/opt/poke-life/staging/${manifest.sha}.tar`])
+    run('ssh', [...options, '-p', env.SERVER_PORT, host, `sudo -n /opt/poke-life/upgrade.sh ${manifest.sha} ${manifest.sha256} ${manifest.digest}`], { timeout: 900000 })
+  } finally { rmSync(folder, { recursive: true, force: true }) }
+}
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try {
+    if (process.argv[2] === 'resolve') appendFileSync(process.env.GITHUB_OUTPUT, `sha=${resolveTarget(process.env.SERVER_TARGET)}\n`)
+    else if (process.argv[2] === 'deploy') deploy()
+    else throw new Error('Use resolve or deploy')
+  } catch { console.error('Server upgrade command failed; no credentials or remote output are logged.'); process.exitCode = 1 }
+}

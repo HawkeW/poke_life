@@ -1,0 +1,86 @@
+name: Server upgrade
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: '完整 commit SHA 或 refs/tags/<tag>；仅升级独立服务器'
+        type: string
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: server-production
+  cancel-in-progress: false
+jobs:
+  resolve:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check trusted deployment orchestration
+        run: |
+          node --test scripts/server-upgrade.test.mjs
+          python3 deploy/poke-life/test_upgrade.py
+          sh -n deploy/poke-life/upgrade.sh
+      - id: resolve
+        run: node scripts/server-upgrade.mjs resolve
+        env:
+          SERVER_TARGET: ${{ inputs.target }}
+  build:
+    needs: resolve
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.resolve.outputs.sha }}
+          persist-credentials: false
+      - name: Check selected server source without deployment secrets
+        run: |
+          cargo fmt --all --manifest-path apps/desktop/src-tauri/Cargo.toml --check
+          cargo clippy --locked --manifest-path apps/desktop/src-tauri/Cargo.toml -p life-server --all-targets -- -D warnings
+          cargo test --locked --manifest-path apps/desktop/src-tauri/Cargo.toml -p life-server
+      - name: Build and export linux amd64 image
+        env:
+          SOURCE_SHA: ${{ needs.resolve.outputs.sha }}
+        run: |
+          mkdir artifact
+          docker build --platform linux/amd64 --label "org.opencontainers.image.revision=$SOURCE_SHA" -f Dockerfile.sync -t "localhost/poke-life-sync:$SOURCE_SHA" .
+          docker save -o artifact/image.tar "localhost/poke-life-sync:$SOURCE_SHA"
+          SHA256=$(sha256sum artifact/image.tar | cut -d ' ' -f 1)
+          DIGEST=$(docker image inspect --format '{{.Id}}' "localhost/poke-life-sync:$SOURCE_SHA")
+          jq -n --arg sha "$SOURCE_SHA" --arg sha256 "$SHA256" --arg digest "$DIGEST" '{sha:$sha,sha256:$sha256,digest:$digest}' > artifact/manifest.json
+          cat artifact/manifest.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: server-image
+          path: artifact/
+          retention-days: 7
+          if-no-files-found: error
+  deploy:
+    needs: [resolve, build]
+    environment: server-production
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: server-image
+          path: artifact
+      - name: Strict SSH upload and fixed root entry
+        run: node scripts/server-upgrade.mjs deploy
+        env:
+          EXPECTED_SHA: ${{ needs.resolve.outputs.sha }}
+          SERVER_HOST: ${{ vars.SERVER_HOST }}
+          SERVER_PORT: ${{ vars.SERVER_PORT }}
+          SERVER_USER: ${{ vars.SERVER_USER }}
+          SERVER_KNOWN_HOSTS: ${{ vars.SERVER_KNOWN_HOSTS }}
+          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
