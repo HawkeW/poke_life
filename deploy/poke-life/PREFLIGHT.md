@@ -27,6 +27,6 @@ python3 -I -B initialize-upgrade.py --public-key /root/poke-life-deploy.pub --ap
 
 本次不运行该 Actions，也不连接真实服务器。需管理员审查初始化计划、安装公钥、核对主机指纹和服务器前置条件，再由 HawkeW 按用户选择的单人规则手动审批只读运行。现有仓库级 secret 和环境部署密钥均保持不动。SSH 认证、HTTP 访问日志和文件 atime 可能变化；只读指不主动写业务数据/配置或启动操作，不承诺全系统零日志副作用。
 
-新增独立 **Isolated initialization and read-only SSH acceptance** 仅手动、GitHub-hosted Ubuntu、无环境/生产凭据。脚本复用既有合成 HTTP/WS 服务和路径适配器，在随机 root 私有沙箱使用新生成的 fixture SSH/host key，执行 plan/apply/reapply、源冲突拒绝、真实 loopback sshd 严格 host key、sudo 任意命令拒绝、真实 readonly preflight 成功与缺备份失败，并核对数据/备份/配置/staging 字节不变。临时 systemd/Podman 和定时器只有合成服务，finally 清理。代码提供但本轮未执行，不能当作通过证据；完整崩溃/每阶段故障后重跑仍未覆盖。
+独立 **Isolated initialization and read-only SSH acceptance** 仅手动、GitHub-hosted Ubuntu、无环境/生产凭据。脚本复用既有合成 HTTP/WS 服务和路径适配器，在随机 root 私有沙箱使用新生成的 fixture SSH/host key，执行 plan/apply/reapply、源冲突拒绝、真实 loopback sshd 严格 host key、sudo 任意命令拒绝、真实 readonly preflight 成功与缺备份失败，并核对数据/备份/配置/staging 字节不变。临时 systemd/Podman 和定时器只有合成服务，finally 清理。上述路径已在 e073d6d [实际通过](https://github.com/HawkeW/poke_life/actions/runs/52758864010)，完整崩溃/每阶段故障后重跑仍未覆盖，其他证据见 PREFLIGHT-REVIEW-VALIDATION.md。
 
 本地验证通过：`node --test scripts/server-preflight.test.mjs` 3 项、`python -B deploy/poke-life/test_initialization.py` 2 项、`python -B deploy/poke-life/test_preflight.py` 3 项、actionlint，以及 pnpm check 的77项测试。模拟预检覆盖成功/SSH失败、环境保护与环境级密钥缺失阻断、无上传/部署命令、传给 SSH 的环境无凭据、缺备份阻断、授权失败，以及临时 SQLite/在线文件字节不变且无新 WAL/shm。外部命令与网络是 mock；完整 SSH/systemd/授权只读集成及初始化幂等实机正反演练尚未执行，不能据此批准生产部署。初始化 plan 使用本机临时 sudoers 文件，不能称为全文件系统零写入；服务器 preflight 不创建该文件。

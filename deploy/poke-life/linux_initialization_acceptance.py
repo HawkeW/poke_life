@@ -60,6 +60,10 @@ def main():
             (source / filename).chmod(0o700 if filename.endswith('.sh') else 0o600)
         run('ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', str(root / 'client'))
         run('ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', str(root / 'host'))
+        fingerprint_probe = root / 'fingerprint-probe.mjs'
+        fingerprint_probe.write_text('import { verifyDeploymentKey } from ' + json.dumps((base.parent.parent / 'scripts/server-upgrade.mjs').resolve().as_uri()) + ';\nlet rejected=false;\ntry { verifyDeploymentKey(' + json.dumps(str(root / 'client')) + '); } catch(error) { if(error.message!=="Dedicated deployment key fingerprint mismatch") throw error; rejected=true; }\nif(!rejected) throw Error("Wrong fixture key unexpectedly accepted");\nconsole.log("PASS real ssh-keygen export rejected wrong fixture key before any network command");\n')
+        run('node', str(fingerprint_probe))
+        print('PASS real dedicated fingerprint gate rejects fresh wrong key before SSH')
         http_port, ssh_port = port(), port()
         while ssh_port == http_port: ssh_port = port()
         config = fixture_config(suffix, http_port)
