@@ -1,0 +1,9 @@
+{
+  "version": "0.5.3",
+  "tag": "v0.5.3",
+  "desktopIdentifier": "com.hawkew.pokelife",
+  "androidApplicationId": "com.oncew.poke_life",
+  "androidVersionCode": 5003,
+  "androidArchitectures": ["arm64-v8a", "x86_64"],
+  "reviewedCommits": ["1b28fe641ff49dbd393fccadf15f2f266b460ee2", "5ddaa2e8e52523cdb1920ae51516fcc9c82c8f2c"]
+}
