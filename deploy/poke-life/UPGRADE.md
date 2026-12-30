@@ -87,11 +87,21 @@ Secret `SERVER_SSH_KEY` 单独配置为该账号专用私钥。缺失配置直�
 ```sh
 node --test scripts/server-upgrade.test.mjs
 python deploy/poke-life/test_upgrade.py
+python deploy/poke-life/test_linux_acceptance.py
 actionlint .github/workflows/server-upgrade.yml
+actionlint .github/workflows/server-upgrade-acceptance.yml
 sh -n deploy/poke-life/upgrade.sh
 pnpm check
 ```
 
 Python 测试用临时目录、真实 SQLite 验证与 mock 命令，不连接生产；覆盖成功、校验/镜像身份失败、备份失败、兼容性未知阻断、重建失败、健康/授权验收异常、兼容恢复及恢复失败，并验证两次重建分别生成 unit。Windows 下 O_NOFOLLOW/flock 是 Linux 集成边界，测试不声称覆盖其内核行为；真实 Podman/systemd、SSH 权限、TLS WebSocket 和旧数据迁移必须在隔离 Linux 主机演练后才准许配置生产审批。
 
-新增 **Isolated server upgrade acceptance** 手动工作流，只运行在一次性的 GitHub-hosted Ubuntu runner，不绑定 production environment，不读取任何生产 secrets。它真实执行小型测试镜像的 Docker-save/Podman-load、旧新裸 config ID 比对、root 0700 布局到最小穿越权限的准备、普通账号写 staging/拒绝读取旧文件和修改父目录、真实 flock/O_NOFOLLOW、真实 Podman/systemd 两次重建及回到旧镜像、每次新 PIDFile 与本机健康检查。入口 `linux_acceptance.py --isolated-runner` 同时检查 root、GITHUB_ACTIONS 与 github-hosted 标记；**不要在现有服务器执行或伪造标记**。测试仅使用随机命名账号、`/opt/poke-life-acceptance-*`、独立 unit 和合成数据，并在 finally 清理。此工作流尚未触发，不能据此声称 Linux 已通过；它不验证生产 SSH/sudo、实际公网 TLS/WS 或真实数据库跨版本迁移，后者仍是独立部署门禁。
+**Isolated server upgrade acceptance** 手动工作流只运行在一次性的 GitHub-hosted Ubuntu runner，不绑定 production environment，不读取任何生产 secrets。入口 `linux_acceptance.py --isolated-runner` 与子进程 launcher 均检查 root、GITHUB_ACTIONS 与 github-hosted 标记；**不要在现有服务器执行或伪造标记**。该工作流尚未触发，下面是可执行的验收计划，不代表 Linux 已通过。
+
+测试先用真实 Docker 构建 old/new/bad 三个合成 Python 镜像并 save，只有 old 预先 Podman load；new/bad 必须由升级入口实际验证 tar、复制到 root 私有目录并 load。种子旧容器在切换前就检查 HTTP 200/ok、config ID/版本、systemd active、当前 conmon PIDFile/MainPID，以及 192MiB/1 CPU/128 PIDs、只读根、UID/GID 10001、capability bounding/effective 均为零、no-new-privileges、回环端口、环境和数据挂载。后续成功与恢复状态重复这些检查，PIDFile 必须变化。
+
+临时非管理员账号实际上传 staging，经唯一带参数正则的临时 sudo wrapper 调用**逐字复制未修改的 `upgrade.py` 的 `main`**；拒绝 sudo 任意命令和缺参 wrapper。测试 launcher 只把固定路径/账号/服务名映射到随机沙箱，把备份 unit 名映射到临时 oneshot 服务，把两条 health URL 和 WebSocket 映射到回环 fixture。未替换 main/upgrade/perform_upgrade、备份校验、审批门禁、flock、staging 复制与 SHA256、Podman 导入/身份、原子审计、recreate 或自动回滚逻辑。旧 root 0700 布局、ACL 收紧、普通账号穿越和敏感文件拒读仍用实际 Linux 权限验证。
+
+合成 SQLite 含一个非管理员 accounts 记录和一个 devices 授权摘要；健康接口实际只读查表，回环 WebSocket 根据该摘要授权并发送 ready，同时检查错误 token 被拒绝。临时 root oneshot 备份服务使用 SQLite backup API，真正由 upgrade.backup 启动、检查成功和新文件完整性。精确 old-ID/new-SHA 审批只写沙箱 root-only JSON。第一轮 old → new 必须成功；第二轮 new → bad 在 HTTP 503 验收失败后必须由入口自动恢复 new，命令仍返回失败。两轮都核对审计 SHA/config ID/tar hash、旧镜像和旧版本、原 unit、实际新备份、success/rolled-back 及失败阶段，并比对当前数据库和备份中的全部合成账号/授权记录。不会用主动 recreate 冒充自动回滚。
+
+测试只创建随机命名账号/组、`/opt/poke-life-acceptance-*`、临时 sudoers、独立服务和测试镜像，finally 清理；不使用生产 wrapper 路径，不连接任何生产地址，也不配置 SSH 或真实凭据。外部依赖的边界：回环 fixture 不代表生产 TLS、nginx 路径/限流或真实 life-server 授权协议全链路；临时 sudo 规则不证明生产安装和 SSH 主机公钥配置正确；合成数据库不证明 0.4.3 到目标版本迁移兼容；Ubuntu runner 不证明生产 SELinux 的 :Z relabel/enforcement。审计 ENOSPC/EIO/只读仍为定向单元故障注入，未在 runner 系统盘制造故障。上述生产前门禁保持不变。

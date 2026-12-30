@@ -18,5 +18,6 @@ jobs:
         run: |
           node --test scripts/server-upgrade.test.mjs
           python3 -B deploy/poke-life/test_upgrade.py
-      - name: Real Docker save, Podman load, permissions and systemd
+          python3 -B deploy/poke-life/test_linux_acceptance.py
+      - name: Full main entry, SQLite backup, health failure and automatic rollback
         run: sudo --preserve-env=GITHUB_ACTIONS,RUNNER_ENVIRONMENT python3 -B deploy/poke-life/linux_acceptance.py --isolated-runner
