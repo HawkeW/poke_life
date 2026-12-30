@@ -14,6 +14,8 @@ import { attributes, type Attribute } from '@poke-life/contracts'
 import { knownSkills, findSkill, progress, register, describeXP } from '@poke-life/game-core'
 import { todayGrowth, localTime } from './todayGrowth'
 import { useLife } from '../../stores/life'
+import GrowthCalendar from './GrowthCalendar.vue'
+const calendar = ref(false)
 const life = useLife()
 const today = computed(() => todayGrowth(life.state, life.day))
 const signed = (value: number) => (value >= 0 ? '+' : '') + value
@@ -45,9 +47,11 @@ function submit() {
 }
 </script>
 <template>
-  <section class="growth">
+  <GrowthCalendar v-if="calendar" @back="calendar = false" />
+  <section v-else class="growth">
     <div class="today-heading">
       <strong>今日成长</strong><time :datetime="life.day">{{ life.day }}</time>
+      <button class="link" @click="calendar = true">月历与周报</button>
     </div>
     <div class="life">
       <strong><Star />人生 Lv.{{ life.stats.level }}</strong>
@@ -156,6 +160,11 @@ function submit() {
 }
 .today-heading time {
   font-size: 13px;
+}
+.today-heading .link {
+  width: auto;
+  margin: 0;
+  padding: 0;
 }
 .today-summary {
   padding: 12px;
