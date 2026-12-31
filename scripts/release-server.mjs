@@ -1,5 +1,6 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { run } from './deploy-release.mjs'
@@ -24,8 +25,19 @@ export function verifyServer(file, manifest, execute = run) {
   const images = JSON.parse(
     execute('docker', ['image', 'inspect', serverTag(manifest.commit)], { capture: true }),
   )
-  if (images.length !== 1 || inspectImage(images[0], manifest.commit) !== manifest.imageId)
-    throw new Error('Server loaded image mismatch')
+  if (images.length !== 1) throw new Error('Exactly one loaded server image required')
+  inspectImage(images[0], manifest.commit)
+  // Containerd uses an index/manifest digest for inspect.Id, unlike the legacy config ID.
+  // Re-export the loaded tag and bind its actual config bytes to the supplied archive.
+  const temporary = mkdtempSync(path.join(tmpdir(), 'poke-release-loaded-'))
+  try {
+    const loaded = path.join(temporary, 'loaded.tar')
+    execute('docker', ['save', '--output', loaded, serverTag(manifest.commit)], { capture: true })
+    const loadedConfig = execute('python3', ['scripts/server-image-config.py', loaded], { capture: true })
+    if (`sha256:${loadedConfig}` !== manifest.imageId) throw new Error('Server loaded image mismatch')
+  } finally {
+    rmSync(temporary, { recursive: true, force: true })
+  }
 }
 export function buildServer(version, commit, output, execute = run) {
   if (!/^[a-f\d]{40}$/.test(commit) || !/^\d+\.\d+\.\d+$/.test(version))
@@ -47,8 +59,9 @@ export function buildServer(version, commit, output, execute = run) {
   ])
   const images = JSON.parse(execute('docker', ['image', 'inspect', tag], { capture: true }))
   if (images.length !== 1) throw new Error('Exactly one server image required')
-  const imageId = inspectImage(images[0], commit)
+  inspectImage(images[0], commit)
   execute('docker', ['save', '--output', path.join(output, file), tag])
+  const imageId = `sha256:${execute('python3', ['scripts/server-image-config.py', path.join(output, file)], { capture: true })}`
   const manifest = {
     schema: 1,
     platform: 'server',

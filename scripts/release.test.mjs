@@ -571,6 +571,31 @@ test('missing or altered server evidence prevents assembling the unified release
   rmSync(manifestFile)
   assert.throws(() => verifyArtifacts(dir, version, commit, () => {}))
 })
+test('containerd descriptor IDs differ from config IDs without weakening loaded config checks', () => {
+  const configId = 'd'.repeat(64)
+  const image = {
+    Os: 'linux',
+    Architecture: 'amd64',
+    Id: `sha256:${'e'.repeat(64)}`,
+    RepoTags: [serverTag(commit)],
+    Config: { Labels: { 'org.opencontainers.image.revision': commit } },
+  }
+  let configReads = 0
+  let wrongLoadedConfig = false
+  const execute = (command, args) => {
+    if (command === 'python3') {
+      configReads++
+      return wrongLoadedConfig && configReads % 2 === 0 ? 'f'.repeat(64) : configId
+    }
+    if (args[0] === 'image') return JSON.stringify([image])
+    return ''
+  }
+  const manifest = { commit, imageId: `sha256:${configId}` }
+  verifyServer('isolated.tar', manifest, execute)
+  assert.equal(configReads, 2)
+  wrongLoadedConfig = true
+  assert.throws(() => verifyServer('isolated.tar', manifest, execute), /loaded image mismatch/)
+})
 test('server builder exports the exact SHA image without deployment or signing operations', (t) => {
   const dir = temporary(t)
   const image = {
