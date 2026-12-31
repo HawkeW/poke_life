@@ -20,7 +20,7 @@ export type Interaction =
   | 'surface'
   | 'sea'
   | 'travel'
-export function runWorld(canvas: HTMLCanvasElement, act: (kind: Interaction) => void) {
+export function runWorld(canvas: HTMLCanvasElement, act: (kind: Interaction) => void, onReturn?: () => void) {
   const scene = new T.Scene()
   const camera = new T.OrthographicCamera(-6, 6, 4, -4, 0.1, 80)
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true })
@@ -105,6 +105,7 @@ export function runWorld(canvas: HTMLCanvasElement, act: (kind: Interaction) => 
   }
   function interact(kind: Interaction) {
     if (transition || souvenir.playing) return
+    if (kind === 'office' && onReturn) { onReturn(); return }
     if (kind === 'walk') {
       azGoal = planet.center(az)
       return
@@ -117,7 +118,7 @@ export function runWorld(canvas: HTMLCanvasElement, act: (kind: Interaction) => 
     document.body.classList.add('travelling')
     act('travel')
   }
-  back.onclick = () => interact('office')
+  back.onclick = () => onReturn ? onReturn() : interact('office')
   function travel(now: number) {
     if (!transition) return
     const p = Math.min(1, (now - transition.start) / (reduced ? 80 : 970))
@@ -285,6 +286,7 @@ export function runWorld(canvas: HTMLCanvasElement, act: (kind: Interaction) => 
   }
   let animation = requestAnimationFrame(frame)
   return {
+    goOutside() { interact('exit') },
     dispose() {
       cancelAnimationFrame(animation)
       window.removeEventListener('resize', resize)

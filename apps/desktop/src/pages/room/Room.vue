@@ -161,7 +161,7 @@ function toggleUI() {
   <p v-if="error" role="alert">暂时无法读取本机存档，请重新打开小屋。原存档已保留。</p>
   <template v-if="life.ready">
     <main id="world">
-      <canvas id="room" ref="canvas" aria-label="小满的 3D 工位，拖动转动视角，双指或滚轮缩放"></canvas>
+      <canvas id="room" ref="canvas" aria-label="像素小屋，点击书桌工作、沙发休息、空地散步，出门探索小星球"></canvas>
       <div id="dust"><i v-for="(style, i) in dust" :key="i" :style="style"></i></div>
       <div id="speech" hidden></div>
       <div id="hotspots"></div>

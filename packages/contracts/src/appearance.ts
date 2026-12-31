@@ -14,7 +14,7 @@ export const defaultAppearance: Appearance = {
   style: 'official.a2',
   room: 'official.sunset',
 }
-export const actions = ['idle', 'walk', 'sit', 'work', 'rest', 'sleep'] as const
+export const actions = ['idle', 'walk', 'sit', 'work', 'rest', 'sleep', 'drink', 'wave', 'yay', 'stretch', 'cat'] as const
 export type AvatarAction = (typeof actions)[number]
 const point = z.tuple([z.number().min(0).max(1), z.number().min(0).max(1)])
 // Package paths are relative, inert PNG files. No URLs, scripts, SVG or traversal.
@@ -45,7 +45,7 @@ export const packSchema = z.strictObject({
     mirrorLeft: z.literal(true),
     anchor: point,
     seat: point,
-    clips: z.strictObject({ idle: clip, walk: clip.optional(), sit: clip.optional(), work: clip.optional(), rest: clip.optional(), sleep: clip.optional() }),
+    clips: z.strictObject({ idle: clip, walk: clip.optional(), sit: clip.optional(), work: clip.optional(), rest: clip.optional(), sleep: clip.optional(), drink: clip.optional(), wave: clip.optional(), yay: clip.optional(), stretch: clip.optional(), cat: clip.optional() }),
   })).min(1).max(256),
   rooms: z.array(z.strictObject({
     id: assetId,
@@ -85,6 +85,7 @@ export function resolveClip(sprite: AppearancePack['sprites'][number], action: A
   const fallbacks: Record<AvatarAction, AvatarAction[]> = {
     idle: ['idle'], walk: ['walk', 'idle'], sit: ['sit', 'idle'],
     work: ['work', 'sit', 'idle'], rest: ['rest', 'sit', 'idle'], sleep: ['sleep', 'rest', 'sit', 'idle'],
+    drink: ['drink','idle'], wave: ['wave','idle'], yay: ['yay','idle'], stretch: ['stretch','idle'], cat: ['cat','idle'],
   }
   for (const key of fallbacks[action]) {
     const clip = sprite.clips[key]

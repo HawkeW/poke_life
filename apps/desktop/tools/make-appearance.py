@@ -13,8 +13,8 @@ OUT.mkdir(parents=True, exist_ok=True)
 def person(style, alternate):
     scale = 1 if style == 'a1' else 2
     w, h = 48 * scale, 64 * scale
-    sheet = Image.new('RGBA', (w * 4, h * 6))
-    for row in range(6):
+    sheet = Image.new('RGBA', (w * 4, h * 11))
+    for row in range(11):
         for frame in range(4):
             im = Image.new('RGBA', (48, 64))
             d = ImageDraw.Draw(im)
@@ -72,6 +72,28 @@ def person(style, alternate):
                 box((10-swing, 42, 14-swing, 46), skin, edge)
                 box((29+swing, 29, 33+swing, 42), shirt, edge)
                 box((29+swing, 42, 33+swing, 46), skin, edge)
+            if row >= 6:
+                # Distinct legacy reactions: lifted cup, waving hand, two raised
+                # arms, stretching arms, and a lowered hand toward the cat.
+                im.paste((0,0,0,0),(8,27,15,48))
+                im.paste((0,0,0,0),(30,27,37,48))
+                if row == 6:
+                    box((10,29,14,42),shade,edge)
+                    box((29,23,33,34),shirt,edge)
+                    box((27,20,32,25),skin,edge)
+                    box((29,17,34,22),'#9ac7ce',edge)
+                elif row in (7,8,9):
+                    raised = 12+(frame%2)*3
+                    box((29,raised,34,31),shirt,edge)
+                    box((29,raised-4,34,raised),skin,edge)
+                    if row in (8,9):
+                        box((8,raised,14,31),shade,edge)
+                        box((8,raised-4,14,raised),skin,edge)
+                    else: box((9,29,14,44),shade,edge)
+                else:
+                    box((10,29,14,43),shade,edge)
+                    box((29,32,34,46),shirt,edge)
+                    box((32,44,38,48),skin,edge)
             if sleeping:
                 im = im.rotate(90, expand=False).transpose(Image.Transpose.FLIP_LEFT_RIGHT)
             im = im.resize((w, h), Image.Resampling.NEAREST)
@@ -187,13 +209,13 @@ sprites=[]
 for style in ('a1','a2'):
     for alternate in (False,True):
         file,frame=person(style,alternate)
-        sprites.append(dict(person='official.river' if alternate else 'official.sunny',style=f'official.{style}',body='human.standard',file=file,frame=frame,columns=4,rows=6,transparent=True,directions=['right'],mirrorLeft=True,anchor=[.5,.97],seat=[.5,.72],clips={a:dict(row=i,frames=4,fps=6 if a=='walk' else 3) for i,a in enumerate(('idle','walk','sit','work','rest','sleep'))}))
+        sprites.append(dict(person='official.river' if alternate else 'official.sunny',style=f'official.{style}',body='human.standard',file=file,frame=frame,columns=4,rows=11,transparent=True,directions=['right'],mirrorLeft=True,anchor=[.5,.97],seat=[.5,.72],clips={a:dict(row=i,frames=4,fps=6 if a=='walk' else 3) for i,a in enumerate(('idle','walk','sit','work','rest','sleep','drink','wave','yay','stretch','cat'))}))
 rooms=[]
 for moon in (False,True):
     variants=[]
     for style in ('a1','a2'):
         file,size=room(style,moon)
-        variants.append(dict(style=f'official.{style}',body='human.standard',file=file,size=size,anchors=dict(idle=[.49,.85],walk=[.49,.85],sit=[.16,.83],work=[.16,.83],rest=[.82,.8],sleep=[.82,.8]),furniture=[dict(id='official.desk',anchor=[.16,.83],occludes=True,rect=[.048,.637,.245,.03]),dict(id='official.sofa',anchor=[.82,.8],occludes=True,rect=[.706,.715,.27,.07])]))
+        variants.append(dict(style=f'official.{style}',body='human.standard',file=file,size=size,anchors=dict(idle=[.49,.85],walk=[.49,.85],sit=[.16,.734],work=[.16,.734],rest=[.82,.8],sleep=[.82,.8]),furniture=[dict(id='official.desk',anchor=[.16,.734],occludes=True,rect=[.048,.637,.245,.03]),dict(id='official.sofa',anchor=[.82,.8],occludes=True,rect=[.706,.715,.27,.07])]))
     rooms.append(dict(id='official.moon' if moon else 'official.sunset',name='月光公寓' if moon else '夕阳公寓',variants=variants))
 manifest=dict(schemaVersion=1,id='official.home',version='1.0.0',name='另一个自己 · 官方像素小屋',license='Original Poke Life artwork; repository license',styles=[dict(id='official.a1',name='A1 经典粗像素',scale='coarse'),dict(id='official.a2',name='A2 精致像素',scale='fine')],people=[dict(id='official.sunny',name='晴 · 棕发黄卫衣',body='human.standard'),dict(id='official.river',name='川 · 深发蓝外套',body='human.standard')],sprites=sprites,rooms=rooms)
 text=json.dumps(manifest,ensure_ascii=False,indent=2)+'\n'

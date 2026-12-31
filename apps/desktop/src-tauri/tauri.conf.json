@@ -1,6 +1,6 @@
 {
   "productName": "Poke Life",
-  "version": "0.5.4",
+  "version": "0.6.0",
   "identifier": "com.oncew.pokelife",
   "build": {
     "beforeDevCommand": "pnpm dev:web",

@@ -1,4 +1,6 @@
 /.local-tools/
+/apps/desktop/appearance-qa/
+/.local-tools-rust-*.log
 node_modules/
 dist/
 /apps/desktop/src-tauri/target/

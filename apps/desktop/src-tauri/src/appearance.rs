@@ -65,24 +65,49 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("life.sqlite3");
         let store = Store::open(&path).unwrap();
+        for _ in 0..8 {
+            store
+                .water(&uuid::Uuid::new_v4().to_string(), "2026-12-31", 1)
+                .unwrap();
+        }
+        let revision = store.snapshot().unwrap()["cliRevision"].as_u64().unwrap();
+        store.save_room(vec![json!({"id":"legacy-active","title":"旧版进行中任务","created":"2026-12-30","done":null})], "原有身份".into(), false, 0, json!({"skills":[]}), revision).unwrap();
+        let pending = store.pending().unwrap();
+        let batch = serde_json::to_value(store.batch().unwrap()).unwrap();
         let before = std::fs::read(&path).unwrap();
         assert_eq!(preference(&store, None).unwrap(), Appearance::default());
         assert_eq!(std::fs::read(&path).unwrap(), before);
         let snapshot = store.snapshot().unwrap();
-        let value = Appearance { person: "official.river".into(), style: "official.a1".into(), room: "official.moon".into(), ..Appearance::default() };
+        let value = Appearance {
+            person: "official.river".into(),
+            style: "official.a1".into(),
+            room: "official.moon".into(),
+            ..Appearance::default()
+        };
         assert_eq!(preference(&store, Some(value.clone())).unwrap(), value);
         assert_eq!(store.snapshot().unwrap(), snapshot);
+        assert_eq!(store.pending().unwrap(), pending);
+        assert_eq!(serde_json::to_value(store.batch().unwrap()).unwrap(), batch);
         drop(store);
         let reopened = Store::open(&path).unwrap();
         assert_eq!(preference(&reopened, None).unwrap(), value);
         assert_eq!(reopened.snapshot().unwrap(), snapshot);
-        reopened.set_device("appearance.v1", json!({"version":99})).unwrap();
+        reopened
+            .set_device("appearance.v1", json!({"version":99}))
+            .unwrap();
         assert_eq!(preference(&reopened, None).unwrap(), Appearance::default());
     }
     #[test]
     fn invalid_selection_does_not_replace_saved_preference() {
         let store = Store::open(std::path::Path::new(":memory:")).unwrap();
-        assert!(preference(&store, Some(Appearance { style: "scripts.bad".into(), ..Appearance::default() })).is_err());
+        assert!(preference(
+            &store,
+            Some(Appearance {
+                style: "scripts.bad".into(),
+                ..Appearance::default()
+            })
+        )
+        .is_err());
         assert_eq!(preference(&store, None).unwrap(), Appearance::default());
     }
 }

@@ -1,5 +1,5 @@
-mod backups;
 mod appearance;
+mod backups;
 mod commands;
 mod exercise;
 #[cfg(desktop)]

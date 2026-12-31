@@ -6,7 +6,7 @@ import { appearance, connectAppearance, saveAppearance } from '../../stores/appe
 
 const draft = ref<Appearance>({ ...appearance.value })
 const action = ref<AvatarAction>('work')
-const labels: Record<AvatarAction, string> = { idle: '站立', walk: '走路', sit: '坐下', work: '工作', rest: '休息', sleep: '睡眠' }
+const labels: Record<AvatarAction, string> = { idle: '站立', walk: '走路', sit: '坐下', work: '工作', rest: '休息', sleep: '睡眠', drink: '喝水',wave:'招手',yay:'庆祝',stretch:'伸懒腰',cat:'摸猫' }
 const canvas = ref<HTMLCanvasElement>()
 const status = ref('')
 const busy = ref(false)
@@ -15,12 +15,13 @@ let loaded: LoadedAppearance | undefined, revision = 0, frame = 0, stopped = fal
 async function preview() {
   const request = ++revision
   loading.value = true
+  loaded = undefined
   try {
     const next = await loadAppearance(draft.value)
     if (request !== revision || stopped) return
     loaded = next
     status.value = next.warning
-  } catch { if (request === revision) status.value = '默认资源也无法读取，请修复安装后重试。' }
+  } catch { if (request === revision) { loaded = undefined; status.value = '默认资源也无法读取，请修复安装后重试。' } }
   finally { if (request === revision) loading.value = false }
 }
 watch(draft, preview, { deep: true })
@@ -59,6 +60,7 @@ onUnmounted(() => { stopped = true;revision++;cancelAnimationFrame(frame) })
     <label>预览动作<select v-model="action"><option v-for="a in actions" :key="a" :value="a">{{ labels[a] }}</option></select></label>
     <p class="appearance-note">预览不会改变已保存外观。人物身份、成长和进行中的活动始终保留。</p>
     <div class="row"><button type="button" class="secondary" :disabled="busy" @click="cancel">恢复已保存</button><button type="button" class="primary" :disabled="busy || loading || !loaded" @click="save">{{ busy ? '保存中…' : '保存外观' }}</button></div>
+    <button type="button" :disabled="busy || loading" @click="preview">重试加载预览</button>
     <p role="status">{{ loading ? '正在加载预览…' : status }}</p>
   </section>
 </template>

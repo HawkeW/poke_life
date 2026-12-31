@@ -72,7 +72,7 @@ export function actionForMode(mode: string): AvatarAction {
   if (mode === 'sleep') return 'sleep'
   if (mode === 'walk') return 'walk'
   if (mode === 'sit') return 'sit'
-  if (mode === 'idle' || mode === 'yay' || mode === 'wave' || mode === 'drink') return 'idle'
+  if (mode === 'idle' || mode === 'yay' || mode === 'wave' || mode === 'drink' || mode === 'stretch' || mode === 'cat') return mode
   return 'work'
 }
 export function paintPerson(ctx: CanvasRenderingContext2D, loaded: LoadedAppearance, action: AvatarAction, seconds: number, x: number, y: number, height: number, left = false) {
@@ -81,10 +81,11 @@ export function paintPerson(ctx: CanvasRenderingContext2D, loaded: LoadedAppeara
   const frame = Math.floor(seconds * clip.fps) % clip.frames
   const [w, h] = sprite.frame
   const width = height * w / h
+  const anchor = action === 'sit' || action === 'work' ? sprite.seat : sprite.anchor
   ctx.save()
   ctx.imageSmoothingEnabled = false
   ctx.translate(x, y)
   if (left) ctx.scale(-1, 1)
-  ctx.drawImage(personImage, frame*w, clip.row*h, w, h, -width*sprite.anchor[0], -height*sprite.anchor[1], width, height)
+  ctx.drawImage(personImage, frame*w, clip.row*h, w, h, -width*anchor[0], -height*anchor[1], width, height)
   ctx.restore()
 }

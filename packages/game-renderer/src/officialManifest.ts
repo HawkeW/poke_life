@@ -40,7 +40,7 @@ export const officialManifest = {
         64
       ],
       "columns": 4,
-      "rows": 6,
+      "rows": 11,
       "transparent": true,
       "directions": [
         "right"
@@ -82,6 +82,31 @@ export const officialManifest = {
         },
         "sleep": {
           "row": 5,
+          "frames": 4,
+          "fps": 3
+        },
+        "drink": {
+          "row": 6,
+          "frames": 4,
+          "fps": 3
+        },
+        "wave": {
+          "row": 7,
+          "frames": 4,
+          "fps": 3
+        },
+        "yay": {
+          "row": 8,
+          "frames": 4,
+          "fps": 3
+        },
+        "stretch": {
+          "row": 9,
+          "frames": 4,
+          "fps": 3
+        },
+        "cat": {
+          "row": 10,
           "frames": 4,
           "fps": 3
         }
@@ -97,7 +122,7 @@ export const officialManifest = {
         64
       ],
       "columns": 4,
-      "rows": 6,
+      "rows": 11,
       "transparent": true,
       "directions": [
         "right"
@@ -139,6 +164,31 @@ export const officialManifest = {
         },
         "sleep": {
           "row": 5,
+          "frames": 4,
+          "fps": 3
+        },
+        "drink": {
+          "row": 6,
+          "frames": 4,
+          "fps": 3
+        },
+        "wave": {
+          "row": 7,
+          "frames": 4,
+          "fps": 3
+        },
+        "yay": {
+          "row": 8,
+          "frames": 4,
+          "fps": 3
+        },
+        "stretch": {
+          "row": 9,
+          "frames": 4,
+          "fps": 3
+        },
+        "cat": {
+          "row": 10,
           "frames": 4,
           "fps": 3
         }
@@ -154,7 +204,7 @@ export const officialManifest = {
         128
       ],
       "columns": 4,
-      "rows": 6,
+      "rows": 11,
       "transparent": true,
       "directions": [
         "right"
@@ -196,6 +246,31 @@ export const officialManifest = {
         },
         "sleep": {
           "row": 5,
+          "frames": 4,
+          "fps": 3
+        },
+        "drink": {
+          "row": 6,
+          "frames": 4,
+          "fps": 3
+        },
+        "wave": {
+          "row": 7,
+          "frames": 4,
+          "fps": 3
+        },
+        "yay": {
+          "row": 8,
+          "frames": 4,
+          "fps": 3
+        },
+        "stretch": {
+          "row": 9,
+          "frames": 4,
+          "fps": 3
+        },
+        "cat": {
+          "row": 10,
           "frames": 4,
           "fps": 3
         }
@@ -211,7 +286,7 @@ export const officialManifest = {
         128
       ],
       "columns": 4,
-      "rows": 6,
+      "rows": 11,
       "transparent": true,
       "directions": [
         "right"
@@ -253,6 +328,31 @@ export const officialManifest = {
         },
         "sleep": {
           "row": 5,
+          "frames": 4,
+          "fps": 3
+        },
+        "drink": {
+          "row": 6,
+          "frames": 4,
+          "fps": 3
+        },
+        "wave": {
+          "row": 7,
+          "frames": 4,
+          "fps": 3
+        },
+        "yay": {
+          "row": 8,
+          "frames": 4,
+          "fps": 3
+        },
+        "stretch": {
+          "row": 9,
+          "frames": 4,
+          "fps": 3
+        },
+        "cat": {
+          "row": 10,
           "frames": 4,
           "fps": 3
         }
@@ -283,11 +383,11 @@ export const officialManifest = {
             ],
             "sit": [
               0.16,
-              0.83
+              0.734
             ],
             "work": [
               0.16,
-              0.83
+              0.734
             ],
             "rest": [
               0.82,
@@ -303,7 +403,7 @@ export const officialManifest = {
               "id": "official.desk",
               "anchor": [
                 0.16,
-                0.83
+                0.734
               ],
               "occludes": true,
               "rect": [
@@ -348,11 +448,11 @@ export const officialManifest = {
             ],
             "sit": [
               0.16,
-              0.83
+              0.734
             ],
             "work": [
               0.16,
-              0.83
+              0.734
             ],
             "rest": [
               0.82,
@@ -368,7 +468,7 @@ export const officialManifest = {
               "id": "official.desk",
               "anchor": [
                 0.16,
-                0.83
+                0.734
               ],
               "occludes": true,
               "rect": [
@@ -419,11 +519,11 @@ export const officialManifest = {
             ],
             "sit": [
               0.16,
-              0.83
+              0.734
             ],
             "work": [
               0.16,
-              0.83
+              0.734
             ],
             "rest": [
               0.82,
@@ -439,7 +539,7 @@ export const officialManifest = {
               "id": "official.desk",
               "anchor": [
                 0.16,
-                0.83
+                0.734
               ],
               "occludes": true,
               "rect": [
@@ -484,11 +584,11 @@ export const officialManifest = {
             ],
             "sit": [
               0.16,
-              0.83
+              0.734
             ],
             "work": [
               0.16,
-              0.83
+              0.734
             ],
             "rest": [
               0.82,
@@ -504,7 +604,7 @@ export const officialManifest = {
               "id": "official.desk",
               "anchor": [
                 0.16,
-                0.83
+                0.734
               ],
               "occludes": true,
               "rect": [
