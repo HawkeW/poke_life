@@ -1,5 +1,7 @@
 # 手动服务器升级的身份、恢复与权限边界
 
+固定入口使用 root 拥有、非符号链接且不可由组/其他用户写入的 `/usr/bin/python3.11 -I -B`；不修改系统默认 Python。sudo 仅授权两个固定 wrapper 的显式空参数形式，兼容 1.9.5p2。升级身份以单行 ASCII stdin 传递，限 171 字节、10 秒并要求 EOF，严格拒绝附加输入及旧参数形式；Python 在取得锁或写状态前解析。SSH 命令固定，不拼接身份字段。旧参数工作流与新入口不兼容，必须协调更新且不能批准旧等待运行。
+
 镜像 config 身份从导出 Docker save 归档的唯一 manifest.json 所引用的配置原始字节计算 SHA256，并核对引用路径摘要；不使用 Docker inspect Id 代替。containerd 存储下该 Id 可能是 OCI index/manifest 身份。验证器来自触发时受保护工作流源码，独立于选定服务器源码，拒绝重复归档条目、重复 JSON 键、多镜像及配置引用摘要不匹配。服务器原有 Podman config ID、平台、revision 和 tar 摘要门禁保持不变。
 
 状态：已实现，待审查及隔离 Linux 集成验收；不表示已部署。

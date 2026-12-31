@@ -1,5 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { upgradeRequest } from './server-upgrade.mjs'
+
+test('fixed no-argument SSH entry carries only strict identities over stdin', () => {
+  const request = upgradeRequest('a'.repeat(40), 'b'.repeat(64), 'sha256:' + 'c'.repeat(64))
+  assert.equal(request.command, 'sudo -n /opt/poke-life/upgrade.sh')
+  assert.equal(request.input, 'a'.repeat(40) + ' ' + 'b'.repeat(64) + ' ' + 'c'.repeat(64) + '\n')
+  for (const value of ['x', 'a'.repeat(40) + '\n', ';id']) assert.throws(() => upgradeRequest(value, 'b'.repeat(64), 'c'.repeat(64)))
+})
 import { configId, resolveTarget, validateConnection, verifyDeploymentKey, requireDeploymentFingerprint, DEPLOYMENT_FINGERPRINT } from './server-upgrade.mjs'
 test('shared upgrade/preflight fingerprint guard pins exact dedicated public key', () => {
   requireDeploymentFingerprint(DEPLOYMENT_FINGERPRINT)

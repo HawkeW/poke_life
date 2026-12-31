@@ -75,6 +75,9 @@ def main():
             output.write('\n_checked_run=run\ndef run(*args):\n return _checked_run(*((' + repr(str(policy)) + ' if item=="/etc/sudoers.d/poke-life-upgrade" else item) for item in args))\n')
         (source / 'preflight.sh').write_text('#!/bin/sh\nexec /usr/bin/python3 -I -B ' + str(root / 'install' / 'preflight.py') + ' "$@"\n')
         installer = load('installer', source / 'initialize-upgrade.py')
+        # Hosted fixture uses its trusted >=3.11 interpreter; production wrappers
+        # retain the explicit /usr/bin/python3.11 path, tested separately on Linux.
+        installer.verify_python = lambda: run(sys.executable, '-I', '-B', '-c', 'import sys; assert sys.version_info >= (3, 11)')
         installer.USER, installer.GROUP = user, group
         installer.HOME, installer.PARENT = root / 'account', root / 'install'
         installer.SUDOERS = policy

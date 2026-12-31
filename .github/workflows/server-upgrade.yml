@@ -28,6 +28,7 @@ jobs:
           node --test scripts/server-upgrade.test.mjs
           python3 deploy/poke-life/test_upgrade.py
           python3 scripts/test_server_image_config.py
+          python3 deploy/poke-life/test_entry_input.py
           sh -n deploy/poke-life/upgrade.sh
       - id: resolve
         run: node scripts/server-upgrade.mjs resolve

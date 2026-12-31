@@ -66,9 +66,9 @@ with closing(sqlite3.connect('file:' + sys.argv[1] + '?mode=ro', uri=True)) as s
 '''
 
 
-def run(*args, check=True):
+def run(*args, check=True, input=None):
     return subprocess.run(args, check=check, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                          text=True, timeout=300)
+                          text=True, timeout=300, input=input)
 
 
 def denied(user, *args):
@@ -252,7 +252,7 @@ def main():
         backup_unit.write_text('[Unit]\nDescription=Isolated SQLite backup fixture\n[Service]\nType=oneshot\nUMask=0077\nExecStart=/usr/bin/python3 ' + str(backup_script) + ' ' + str(database) + ' ' + str(root / 'backups') + '\n')
         backup_unit.chmod(0o644)
         policy = root / 'entry.sudoers'
-        policy.write_text('Defaults:' + user + ' env_keep += "GITHUB_ACTIONS RUNNER_ENVIRONMENT"\n' + user + ' ALL=(root) NOPASSWD: ' + str(wrapper) + ' ^[0-9a-f]{40} [0-9a-f]{64} [0-9a-f]{64}$\n')
+        policy.write_text('Defaults:' + user + ' env_keep += "GITHUB_ACTIONS RUNNER_ENVIRONMENT"\n' + user + ' ALL=(root) NOPASSWD: ' + str(wrapper) + ' ""\n')
         policy.chmod(0o440)
         run('visudo', '-cf', str(policy))
         shutil.copyfile(policy, sudoers)
@@ -270,8 +270,11 @@ def main():
             images.append(image)
             run('docker', 'build', '--platform', 'linux/amd64', '--build-arg', 'VARIANT=' + variant,
                 '--label', 'org.opencontainers.image.revision=' + sha, '--label', 'acceptance.version=' + variant, '-t', tag, str(context))
-            image['id'] = module.config_id(run('docker', 'image', 'inspect', '--format', '{{.Id}}', tag).stdout.strip())
             run('docker', 'save', '-o', str(image['archive']), tag)
+            verifier_spec = importlib.util.spec_from_file_location('archive_identity', Path(__file__).parents[2] / 'scripts' / 'server-image-config.py')
+            verifier = importlib.util.module_from_spec(verifier_spec)
+            verifier_spec.loader.exec_module(verifier)
+            image['id'] = verifier.config_id(image['archive'])
             image['archive'].chmod(0o644)
         old, new, bad = images
         assert len({image['id'] for image in images}) == 3
@@ -304,7 +307,7 @@ def main():
                 checksum = hashlib.file_digest(content, 'sha256').hexdigest()
             prior_backups = set((root / 'backups').glob('*.sqlite3'))
             # Actual non-root -> restricted sudo -> fixed test wrapper -> unchanged main.
-            outcome = run('runuser', '-u', user, '--', 'sudo', '-n', str(wrapper), image['sha'], checksum, image['id'], check=False)
+            outcome = run('runuser', '-u', user, '--', 'sudo', '-n', str(wrapper), check=False, input=image['sha'] + ' ' + checksum + ' ' + image['id'] + '\n')
             assert token not in outcome.stdout + outcome.stderr
             if outcome.returncode != (0 if expected_result == 'success' else 1):
                 events = [json.loads(path.read_text()) for path in (root / 'state').glob('*.json')]

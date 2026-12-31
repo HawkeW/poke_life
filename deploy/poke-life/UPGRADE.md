@@ -16,8 +16,8 @@ usermod -a -G poke-life-deploy poke-deploy
 已有组先核对成员，不能盲目复用。首次安装文档的 `/opt/poke-life` 是 root:root 0700，仅把 staging 改 owner 无法上传；**不要改成 0755 或给账号目录读取权限**。管理员先将原 staging 的全部内容人工归档到另一个 root:root 0700 目录（包括隐藏文件，保留原数据，不直接清除）；确认空 staging，审查父目录所有直接条目均是 root 所有的普通文件或目录、没有符号链接。然后在可信 root 会话执行一次：
 
 ```sh
-/usr/bin/python3 -I /opt/poke-life/prepare-upgrade.py --prepare
-/usr/bin/python3 -I /opt/poke-life/prepare-upgrade.py --check
+/usr/bin/python3.11 -I -B /opt/poke-life/prepare-upgrade.py --prepare
+/usr/bin/python3.11 -I -B /opt/poke-life/prepare-upgrade.py --check
 ```
 
 准备器先验证整个计划、非空旧 staging 则拒绝，在授予穿越前清除父目录及直接条目的额外/default ACL，并将旧文件和旧子目录的组/其他权限全部移除。最后把父目录设为 root:poke-life-deploy **0710**，仅 staging 设为 poke-deploy:poke-life-deploy **0700**；非 staging 的旧敏感条目保持 root-only，即使知道文件名也不能读取。其内部内容无需递归放宽权限。准备失败时父目录保持/收紧为 root-only，管理员排查后重试。每次升级入口也预检该布局；不会自己扩大权限。该准备器只准管理员执行，**不得加入 sudoers**；部署账号的 sudo 授权仍只有原固定升级 wrapper。
@@ -46,11 +46,11 @@ runuser -u poke-deploy -- test ! -w /opt/poke-life/upgrade.sh
 
 这里的占位符必须替换为真实身份。所有身份统一为**裸小写 64 位 config ID**：Docker `.Id` 的 `sha256:` 前缀与 Podman 裸 `.Image`/JSON `Id` 都经严格解析后去前缀；兼容键、旧/新镜像比较、保留标签、create 和审计全部使用裸 ID。绝不使用 `Digest`、`RepoDigests` 或 registry manifest digest 代替 config ID。已有带前缀审批键须由管理员核对后改为规范裸 ID；不能自动扩大审批。未知、显式 incompatible、需要数据回退的版本一律阻断，既不切换也不盲回滚。不得为了通过流程盲填批准。需要不可逆迁移时必须另行安排维护窗口、停客户端写入、离线恢复演练和人工数据迁移，不通过这个自动升级入口执行。备份不是自动覆盖数据库的许可。
 
-使用 `visudo -f /etc/sudoers.d/poke-life-upgrade` 安装（sudo 1.9.10+，支持参数正则）唯一授权：
+使用 `visudo -f /etc/sudoers.d/poke-life-upgrade` 安装（兼容 sudo 1.9.5p2，显式空参数，无正则或通配授权）唯一授权：
 
 ```sudoers
 Defaults:poke-deploy env_reset
-poke-deploy ALL=(root) NOPASSWD: /opt/poke-life/upgrade.sh ^[0-9a-f]{40} [0-9a-f]{64} [0-9a-f]{64}$
+poke-deploy ALL=(root) NOPASSWD: /opt/poke-life/upgrade.sh "", /opt/poke-life/preflight.sh ""
 ```
 
 用 `visudo -cf /etc/sudoers.d/poke-life-upgrade` 验证，再用 `sudo -l -U poke-deploy` 核对。禁止 `sudo bash`、`sudo python`、`sudo podman`、通配命令、SETENV 或允许账号修改 root 入口。脚本内部也独立校验参数。账号可请求运行选定镜像，这是部署权限，必须只授予受保护部署环境。

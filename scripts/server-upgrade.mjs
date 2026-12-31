@@ -21,6 +21,10 @@ export function configId(value) {
   if (typeof value !== 'string' || !/^(?:sha256:)?[a-f0-9]{64}$/.test(value)) throw new Error('Invalid image config ID')
   return value.replace(/^sha256:/, '')
 }
+export function upgradeRequest(sha, checksum, image) {
+  if (!/^[a-f0-9]{40}$/.test(sha) || !/^[a-f0-9]{64}$/.test(checksum)) throw Error('Invalid upgrade identity')
+  return { command: 'sudo -n /opt/poke-life/upgrade.sh', input: `${sha} ${checksum} ${configId(image)}\n` }
+}
 export function resolveTarget(value, git = run) {
   if (!/^(?:[a-f0-9]{40}|refs\/tags\/[A-Za-z0-9][A-Za-z0-9._/-]{0,120})$/.test(value) || value.includes('..') || value.includes('//')) throw new Error('Use a full commit SHA or refs/tags/<tag>')
   const sha = git('git', ['rev-parse', '--verify', '--end-of-options', `${value}^{commit}`])
@@ -47,7 +51,8 @@ export function deploy(env = process.env) {
     const host = `${env.SERVER_USER}@${env.SERVER_HOST}`
     // Only validated hex enters the remote shell. No selected source is executed here.
     run('scp', [...options, '-P', env.SERVER_PORT, 'artifact/image.tar', `${host}:/opt/poke-life/staging/${manifest.sha}.tar`])
-    run('ssh', [...options, '-p', env.SERVER_PORT, host, `sudo -n /opt/poke-life/upgrade.sh ${manifest.sha} ${manifest.sha256} ${imageConfigId}`], { timeout: 900000 })
+    const request = upgradeRequest(manifest.sha, manifest.sha256, imageConfigId)
+    run('ssh', [...options, '-p', env.SERVER_PORT, host, request.command], { timeout: 900000, input: request.input, stdio: ['pipe', 'pipe', 'pipe'] })
   } finally { rmSync(folder, { recursive: true, force: true }) }
 }
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {

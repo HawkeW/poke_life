@@ -86,7 +86,7 @@ def configure(module, config):
 
 def main():
     global ENTRY_STAGE
-    if (sys.platform != 'linux' or os.geteuid() != 0 or len(sys.argv) != 5
+    if (sys.platform != 'linux' or os.geteuid() != 0 or len(sys.argv) != 2
             or os.environ.get('GITHUB_ACTIONS') != 'true' or os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted'):
         raise ValueError('isolated root fixture entry only')
     ENTRY_STAGE = 'configuration'
@@ -103,7 +103,7 @@ def main():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     configure(module, config)
-    sys.argv = [str(source), *sys.argv[2:]]
+    sys.argv = [str(source)]
     ENTRY_STAGE = 'upgrade-main'
     module.main()
 

@@ -8,6 +8,7 @@ import os
 import platform
 from pathlib import Path
 import re
+import select
 import shutil
 import socket
 import sqlite3
@@ -343,16 +344,35 @@ def perform_upgrade(sha, checksum, image_config_id, audit, record):
         safe_audit(record, audit)
 
 
+def read_identities(stream, timeout=10):
+    deadline = time.monotonic() + timeout
+    data = b''
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or not select.select([stream], [], [], remaining)[0]:
+            raise ValueError('identity input deadline exceeded')
+        chunk = os.read(stream.fileno(), 172 - len(data))
+        if not chunk:
+            break
+        data += chunk
+        if len(data) > 171:
+            raise ValueError('identity input too long')
+    if not re.fullmatch(rb'[a-f0-9]{40} [a-f0-9]{64} [a-f0-9]{64}\n', data):
+        raise ValueError('invalid identity input')
+    return data.decode('ascii').strip().split(' ')
+
+
 def main():
     os.umask(0o077)
-    if sys.platform != 'linux' or platform.machine() not in ('x86_64', 'amd64') or os.geteuid() != 0 or len(sys.argv) != 4:
-        raise ValueError('root entry requires three identity arguments')
+    if sys.platform != 'linux' or platform.machine() not in ('x86_64', 'amd64') or os.geteuid() != 0 or len(sys.argv) != 1:
+        raise ValueError('fixed no-argument root entry required')
+    identities = read_identities(sys.stdin.buffer)
     check_layout()
     STATE.mkdir(mode=0o700, exist_ok=True)
     with (STATE / 'lock').open('w') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         try:
-            upgrade(*sys.argv[1:])
+            upgrade(*identities)
         except Exception as error:
             try:
                 journal_event({'stage': 'entry-failed', 'result': 'failed', 'error': error_code(error)})

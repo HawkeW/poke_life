@@ -21,7 +21,20 @@ PARENT = Path('/opt/poke-life')
 SOURCE = Path(__file__).resolve().parent
 SUDOERS = Path('/etc/sudoers.d/poke-life-upgrade')
 POLICY = ('Defaults:poke-deploy env_reset\n'
-          'poke-deploy ALL=(root) NOPASSWD: /opt/poke-life/upgrade.sh ^[0-9a-f]{40} [0-9a-f]{64} [0-9a-f]{64}$, /opt/poke-life/preflight.sh ""\n')
+          'poke-deploy ALL=(root) NOPASSWD: /opt/poke-life/upgrade.sh "", /opt/poke-life/preflight.sh ""\n')
+
+
+def verify_python():
+    interpreter = Path('/usr/bin/python3.11')
+    for path in [interpreter, *interpreter.parents]:
+        info = path.lstat()
+        if info.st_uid != 0 or info.st_mode & 0o022 or path.is_symlink():
+            raise ValueError('unsafe fixed Python interpreter')
+    if not interpreter.is_file():
+        raise ValueError('fixed Python interpreter required')
+    subprocess.run([str(interpreter), '-I', '-B', '-c',
+                    'import sys; assert sys.version_info[:2] == (3, 11)'],
+                   check=True, capture_output=True, timeout=10)
 
 def public_key(text):
     parts = text.strip().split()
@@ -63,6 +76,7 @@ def main():
     args = parser.parse_args()
     if os.geteuid() != 0:
         raise ValueError('administrator required')
+    verify_python()
     os.umask(0o077)
     key = public_key(args.public_key.read_text())
     source = SOURCE
