@@ -443,6 +443,10 @@ export function publishDraft(output, version, sourceCommit, execute = run) {
     serverFile(version, sourceCommit),
     'server.json',
   ]
+  const expectedAssets = assets.map((name) => {
+    const file = path.join(output, name)
+    return { name, size: statSync(file).size, digest: `sha256:${sha(file)}` }
+  })
   // Existing release (including a failed draft) is never overwritten implicitly.
   const existing = JSON.parse(
     execute('gh', ['api', `repos/${REPO}/releases?per_page=100`], { capture: true }),
@@ -464,16 +468,26 @@ export function publishDraft(output, version, sourceCommit, execute = run) {
     ...assets.map((p) => path.join(output, p)),
   ])
   const draft = JSON.parse(
-    execute('gh', ['release', 'view', tag, '--repo', REPO, '--json', 'isDraft,assets,targetCommitish'], {
+    execute('gh', ['api', `repos/${REPO}/releases/tags/${tag}`], {
       capture: true,
     }),
   )
   if (
-    !draft.isDraft ||
+    draft?.draft !== true ||
+    !Array.isArray(draft.assets) ||
     draft.assets.length !== assets.length ||
-    assets.some((name) => !draft.assets.some((a) => a.name === name && a.size > 0))
+    expectedAssets.some((expected) => {
+      const matches = draft.assets.filter((asset) => asset?.name === expected.name)
+      return (
+        matches.length !== 1 ||
+        matches[0].state !== 'uploaded' ||
+        expected.size <= 0 ||
+        matches[0].size !== expected.size ||
+        matches[0].digest !== expected.digest
+      )
+    })
   )
-    throw new Error('Draft asset set incomplete; draft kept private')
+    throw new Error('Draft asset integrity mismatch; draft kept private')
   execute('gh', ['release', 'edit', tag, '--repo', REPO, '--draft=false'])
   return sourceCommit
 }

@@ -1,7 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs'
+import {
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  existsSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -263,42 +271,107 @@ test('CI-only verification requires protected-builder signer evidence and reposi
   assert.notEqual(result.status, 0)
   assert.match(result.stderr, /only allowed in repository Actions/)
 })
-function mockPublisher({ existing = false, incomplete = false, uploadFailure = false } = {}) {
+function mockPublisher(
+  t,
+  { existing = false, incomplete = false, uploadFailure = false, mutate = () => {} } = {},
+) {
   const calls = []
+  const output = temporary(t)
+  artifactSet(output)
+  verifyArtifacts(output, version, commit, () => {})
+  const assets = readdirSync(output)
+    .filter((name) => name !== 'release-notes.md')
+    .map((name) => {
+      const bytes = readFileSync(path.join(output, name))
+      return {
+        name,
+        size: bytes.length,
+        state: 'uploaded',
+        digest: `sha256:${createHash('sha256').update(bytes).digest('hex')}`,
+      }
+    })
+  const draft = { draft: true, assets: incomplete ? [] : assets }
+  mutate(draft)
   const execute = (_command, args) => {
     calls.push(args)
-    if (args[0] === 'api') return JSON.stringify(existing ? [{ tag_name: `v${version}` }] : [])
+    if (args[0] === 'api')
+      return JSON.stringify(
+        args[1].includes('/releases/tags/') ? draft : existing ? [{ tag_name: `v${version}` }] : [],
+      )
     if (args[1] === 'create' && uploadFailure) throw new Error('simulated network failure')
-    if (args[1] === 'view')
-      return JSON.stringify({
-        isDraft: true,
-        assets: incomplete
-          ? []
-          : [
-              `poke-life-${version}-windows.exe`,
-              `poke-life-${version}-android.apk`,
-              'SHA256SUMS.txt',
-              'windows.json',
-              'android.json',
-              serverFile(version, commit),
-              'server.json',
-            ].map((name) => ({ name, size: 100 })),
-      })
     return ''
   }
-  return { calls, execute }
+  return { calls, execute, output }
 }
-test('simulated publication creates draft, verifies complete assets, then publishes once', () => {
-  const { calls, execute } = mockPublisher()
-  publishDraft('fake-artifacts', version, commit, execute)
+test('simulated publication creates draft, verifies complete assets, then publishes once', (t) => {
+  const { calls, execute, output } = mockPublisher(t)
+  publishDraft(output, version, commit, execute)
   assert(calls.find((args) => args[1] === 'create').includes('--draft'))
   assert.equal(calls.at(-1)[1], 'edit')
   assert(calls.at(-1).includes('--draft=false'))
+  assert.equal(calls.filter((args) => args[1] === 'edit').length, 1)
 })
-test('duplicate release, partial upload or missing assets never reach public publication', () => {
+test('duplicate release, partial upload or missing assets never reach public publication', (t) => {
   for (const options of [{ existing: true }, { incomplete: true }, { uploadFailure: true }]) {
-    const { calls, execute } = mockPublisher(options)
-    assert.throws(() => publishDraft('fake-artifacts', version, commit, execute))
+    const { calls, execute, output } = mockPublisher(t, options)
+    assert.throws(() => publishDraft(output, version, commit, execute))
+    assert.equal(
+      calls.some((args) => args[1] === 'edit'),
+      false,
+    )
+  }
+})
+test('all seven remote assets require unique uploaded names, exact sizes and local SHA256 digests', (t) => {
+  for (let index = 0; index < 7; index++) {
+    for (const change of [
+      (asset) => {
+        asset.digest = `sha256:${'0'.repeat(64)}`
+      },
+      (asset) => {
+        delete asset.digest
+      },
+      (asset) => {
+        asset.state = 'new'
+      },
+      (asset) => {
+        delete asset.state
+      },
+      (asset) => {
+        asset.size++
+      },
+    ]) {
+      const { calls, execute, output } = mockPublisher(t, {
+        mutate: (draft) => change(draft.assets[index]),
+      })
+      assert.throws(() => publishDraft(output, version, commit, execute), /integrity mismatch/)
+      assert.equal(
+        calls.some((args) => args[1] === 'edit'),
+        false,
+      )
+    }
+  }
+  for (const mutate of [
+    (draft) => {
+      for (const asset of draft.assets) asset.digest = `sha256:${'0'.repeat(64)}`
+    },
+    (draft) => {
+      draft.assets[1] = { ...draft.assets[0] }
+    },
+    (draft) => {
+      delete draft.assets
+    },
+    (draft) => {
+      draft.assets = null
+    },
+    (draft) => {
+      draft.assets[0] = null
+    },
+    (draft) => {
+      draft.draft = false
+    },
+  ]) {
+    const { calls, execute, output } = mockPublisher(t, { mutate })
+    assert.throws(() => publishDraft(output, version, commit, execute), /integrity mismatch/)
     assert.equal(
       calls.some((args) => args[1] === 'edit'),
       false,
