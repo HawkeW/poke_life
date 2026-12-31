@@ -423,6 +423,16 @@ test('dry-run executes without tools, credentials, network or artifacts', (t) =>
   assert.equal(JSON.parse(result.stdout).networkOrWrites, false)
   assert.equal(existsSync(dir), false)
 })
+test('existing-tag recovery omits old target but retains tag identity and seven asset checks', (t) => {
+  const { calls, execute, output } = mockPublisher(t)
+  const wrapped = (command, args, options) =>
+    args[1]?.includes('/git/ref/tags/')
+      ? JSON.stringify({ ref: `refs/tags/v${version}`, object: { type: 'commit', sha: commit } })
+      : execute(command, args, options)
+  publishDraft(output, version, commit, wrapped, true)
+  assert(!calls.find((args) => args[1] === 'create').includes('--target'))
+  assert(calls.at(-1).includes('PATCH'))
+})
 test('draft discovery and ID read failures never publish or fall back to tag lookup', (t) => {
   for (const options of [
     { listing: () => [] },

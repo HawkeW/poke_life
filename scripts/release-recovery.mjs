@@ -3,6 +3,7 @@ import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'nod
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { publishDraft as publishExistingDraft } from './deploy-release.mjs'
 
 export const RECOVERY = Object.freeze({
   repository: 'HawkeW/poke_life',
@@ -220,7 +221,9 @@ export async function recover(base = process.cwd(), dependencies = {}) {
   )
   if (env.GITHUB_STEP_SUMMARY) writeFileSync(env.GITHUB_STEP_SUMMARY, readFileSync(notes))
   checkRemoteTag()
-  publishDraft(output, c.version, c.application)
+  writeFileSync(path.resolve(base, 'dist/recovery-ready'), 'verified\n')
+  if (dependencies.release) publishDraft(output, c.version, c.application)
+  else publishExistingDraft(output, c.version, c.application, run, true)
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url))
   recover().catch((error) => {

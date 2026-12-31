@@ -235,3 +235,10 @@ jobs:
           RELEASE_RECOVERY: ${{ inputs.recovery }}
           ANDROID_CERT_SHA256: ${{ secrets.ANDROID_CERT_SHA256 }}
           GH_TOKEN: ${{ github.token }}
+      - if: ${{ always() && hashFiles('dist/recovery-ready') != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: recovery-verified-release
+          path: dist/recovery/*
+          if-no-files-found: warn
+          retention-days: 7

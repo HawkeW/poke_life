@@ -432,8 +432,15 @@ export function verifyArtifacts(
   )
   return manifests
 }
-export function publishDraft(output, version, sourceCommit, execute = run) {
+export function publishDraft(output, version, sourceCommit, execute = run, existingTag = false) {
   const tag = `v${version}`
+  const checkTag = () => {
+    if (!existingTag) return
+    const ref = JSON.parse(execute('gh', ['api', `repos/${REPO}/git/ref/tags/${tag}`], { capture: true }))
+    if (ref?.ref !== `refs/tags/${tag}` || ref.object?.type !== 'commit' || ref.object.sha !== sourceCommit)
+      throw new Error('Existing release tag mismatch')
+  }
+  checkTag()
   const assets = [
     `poke-life-${version}-windows.exe`,
     `poke-life-${version}-android.apk`,
@@ -469,8 +476,7 @@ export function publishDraft(output, version, sourceCommit, execute = run) {
     '--repo',
     REPO,
     '--verify-tag',
-    '--target',
-    sourceCommit,
+    ...(existingTag ? [] : ['--target', sourceCommit]),
     '--draft',
     '--title',
     `小满日常 v${version}`,
@@ -484,7 +490,7 @@ export function publishDraft(output, version, sourceCommit, execute = run) {
     !Number.isSafeInteger(matches[0].id) ||
     matches[0].id <= 0 ||
     matches[0].draft !== true ||
-    matches[0].target_commitish !== sourceCommit
+    (!existingTag && matches[0].target_commitish !== sourceCommit)
   )
     throw new Error('Draft identity ambiguous or mismatched; draft kept private')
   const releaseId = matches[0].id
@@ -498,7 +504,7 @@ export function publishDraft(output, version, sourceCommit, execute = run) {
     draft?.draft !== true ||
     draft.id !== releaseId ||
     draft.tag_name !== tag ||
-    draft.target_commitish !== sourceCommit ||
+    (!existingTag && draft.target_commitish !== sourceCommit) ||
     !Array.isArray(draft.assets) ||
     draft.assets.length !== assets.length ||
     expectedAssets.some((expected) => {
@@ -513,7 +519,9 @@ export function publishDraft(output, version, sourceCommit, execute = run) {
     })
   )
     throw new Error('Draft asset integrity mismatch; draft kept private')
+  checkTag()
   execute('gh', ['api', endpoint, '--method', 'PATCH', '--field', 'draft=false'])
+  checkTag()
   return sourceCommit
 }
 function checks() {
