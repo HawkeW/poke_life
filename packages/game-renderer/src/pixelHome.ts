@@ -1,5 +1,5 @@
 import { actionForMode, loadAppearance, paintPerson, type Appearance, type AvatarAction, type LoadedAppearance } from './appearance'
-import { runWorld, type Interaction } from './index'
+import type { Interaction, runWorld } from './index'
 
 // Both preview and the real home use the same inert resources and behavior adapter.
 export function paintHome(ctx: CanvasRenderingContext2D, loaded: LoadedAppearance, action: AvatarAction, seconds: number) {
@@ -37,8 +37,10 @@ export function runPixelHome(canvas: HTMLCanvasElement, act: (kind: Interaction)
     button.style.cssText = 'width:auto;height:auto;padding:5px 9px;font-size:12px;white-space:nowrap;border-radius:12px;background:#fffbebdd;color:#71523b;'
     button.textContent = label
     button.setAttribute('aria-label', label)
-    button.onclick = () => {
+    button.onclick = async () => {
       if (kind === 'exit') {
+        const { runWorld } = await import('./index')
+        if (disposed || outside) return
         outside = true
         resize()
         outdoorCanvas = document.createElement('canvas')
@@ -71,7 +73,9 @@ export function runPixelHome(canvas: HTMLCanvasElement, act: (kind: Interaction)
       const desk = loaded?.room.furniture.find(f => f.id === 'official.desk')
       const x = desk && (m.kind === 'drink' || m.kind === 'souvenir') ? desk.anchor[0]*480 + (m.kind === 'drink' ? 48 : 103) : m.x
       const y = desk && (m.kind === 'drink' || m.kind === 'souvenir') ? desk.anchor[1]*270-42 : m.y
-      m.button.style.left = `${Math.max(35,Math.min(innerWidth-40,offsetX + x*scale))}px`
+      let left = Math.max(35,Math.min(innerWidth-40,offsetX + x*scale))
+      if (m.kind === 'souvenir') left = Math.max(left,parseFloat(markers[0].button.style.left)+80)
+      m.button.style.left = `${Math.min(innerWidth-40,left)}px`
       m.button.style.top = `${offsetY + y*scale}px`
       m.button.hidden = outside || (m.kind === 'souvenir' && !gift)
     }
@@ -111,6 +115,9 @@ export function runPixelHome(canvas: HTMLCanvasElement, act: (kind: Interaction)
       } else paintHome(context, loaded, actionForMode(now < until ? action : 'type'), reduced ? 0 : now/1000)
       if (gift && !outside) { context.fillStyle='#8bd0d1';context.fillRect(102,157,5,8) }
       if (!outside && action === 'cat' && now < until) {
+        const [sw,sh] = loaded.room.size
+        context.drawImage(loaded.roomImage,200/480*sw,204/270*sh,38/480*sw,24/270*sh,282,204,38,24)
+        context.drawImage(loaded.roomImage,282/480*sw,204/270*sh,38/480*sw,24/270*sh,282,204-Math.abs(Math.sin(now/180))*3,38,24)
         context.fillStyle = '#ed967e'
         context.font = '12px sans-serif'
         context.fillText('♡',304,202-Math.sin(now/180)*3)
@@ -154,7 +161,7 @@ export function runPixelHome(canvas: HTMLCanvasElement, act: (kind: Interaction)
     grow(cups: number, goal: number) { growth = Math.max(0,Math.min(1,cups/Math.max(1,goal))) },
     ownGift() { gift = true; resize() },
     deliver(done: () => void) { clearTimeout(giftTimer); giftTimer = setTimeout(() => {gift = true; resize();done()}, reduced ? 0 : 900) },
-    reset() { zoom = 1; resize() },
+    reset() { if (outdoor) { outdoor.reset(); return }; zoom = 1; resize() },
     show(mode: string, message: string, duration = 2200) {
       if (outdoor) return outdoor.show(mode,message,duration)
       action = mode;until = performance.now()+duration

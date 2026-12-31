@@ -205,6 +205,118 @@ def room(style, moon):
     im.save(OUT/file)
     return file,[W,H]
 
+def person(style, alternate):
+    """Articulated original silhouettes, with extra half-grid details for A2."""
+    s = 1 if style == 'a1' else 2
+    W,H=48*s,64*s
+    sheet=Image.new('RGBA',(W*4,H*11))
+    ink='#322b32'; skin='#d49b79' if alternate else '#efb58f'
+    hair='#302d3b' if alternate else '#4b302a'
+    light_hair='#6e5a73' if alternate else '#926047'
+    cloth='#92b7bc' if alternate else '#edbd52'
+    shade='#587e8c' if alternate else '#bf8430'
+    for row in range(11):
+      for f in range(4):
+        im=Image.new('RGBA',(W,H)); d=ImageDraw.Draw(im)
+        bob=(f%2)*.5 if row in (0,1,4,5) else 0
+        def poly(points,c,outline=ink):
+          pts=[(round(x*s),round((y+bob)*s)) for x,y in points]
+          d.polygon(pts,fill=c)
+          if outline:d.line(pts+[pts[0]],fill=outline,width=s)
+        def line(points,c,width=1):d.line([(round(x*s),round((y+bob)*s)) for x,y in points],fill=c,width=max(1,round(width*s)))
+        def rect(a,c):d.rectangle(tuple(round(v*s) for v in a),fill=c)
+        curled=row in (4,5)
+        seated=row in (2,3)
+        stride=[-5,0,5,0][f] if row==1 else 0
+        if curled:
+          # Side-lying head on hands, curved back and folded knees on cushion.
+          poly([(19,38),(26,34),(34,37),(38,43),(34,49),(25,48),(18,44)],cloth)
+          poly([(31,45),(39,43),(43,47),(39,54),(29,55),(26,52),(34,49)],'#354f59')
+          line([(36,46),(39,48),(35,52),(29,53)],'#70888a')
+          poly([(29,52),(32,54),(32,58),(25,59),(22,57),(24,53)],'#b0524c')
+          line([(23,57),(31,57)],'#fff0d3',2)
+          poly([(18,39),(22,41),(22,45),(13,45),(10,43),(13,40)],cloth)
+          poly([(11,39),(19,40),(20,44),(14,46),(9,43)],skin)
+          poly([(8,32),(15,30),(21,34),(22,39),(19,43),(11,42),(7,38)],skin)
+          poly([(6,33),(10,29),(17,29),(20,31),(23,31),(22,35),(20,37),(17,34),(16,38),(12,36),(10,40),(6,38)],hair)
+          line([(13,39),(16,40)],ink)
+          line([(24,39),(29,40),(32,43)],'#ffe0a0' if not alternate else '#c7dce0')
+        else:
+          # Legs use distinct knee bends instead of sliding rectangular columns.
+          if seated:
+            poly([(15,42),(24,42),(32,45),(34,54),(30,58),(27,56),(27,49),(17,49)],'#344c55')
+            poly([(18,45),(24,46),(24,55),(20,59),(16,57)],'#405b62')
+            legs=[(18,58),(31,58)]
+          else:
+            poly([(15,41),(24,42),(22+stride,51),(18+stride,58),(13+stride,57),(15+stride,49)],'#344c55')
+            poly([(23,42),(29,41),(30-stride,49),(31-stride,57),(26-stride,59),(24-stride,51)],'#405b62')
+            line([(18,45),(18+stride,52),(15+stride,55)],'#6a8381')
+            line([(26,45),(27-stride,51),(28-stride,56)],'#748d8a')
+            legs=[(15+stride,58),(28-stride,58)]
+          for x,y in legs:
+            poly([(x-2,y-2),(x+3,y-2),(x+5,y),(x+9,y+1),(x+9,y+4),(x-3,y+4),(x-4,y+2)],'#af4c48')
+            line([(x-3,y+3),(x+8,y+3)],'#ffefd3',1.5)
+            for k in range(3):line([(x+1+k,y),(x+3+k,y+.5)],'#f4dfc8',.5)
+          # Hood, tapered torso, pocket, hem and fabric folds.
+          poly([(15,26),(21,23),(27,25),(30,29),(29,40),(26,44),(16,43),(13,38)],cloth)
+          poly([(15,26),(18,23),(25,24),(27,27),(21,30),(16,29)],shade)
+          line([(17,27),(20,28),(24,27)],'#ffe2a3' if not alternate else '#c5d9db')
+          poly([(19,35),(25,34),(27,38),(24,40),(18,39)],shade, None)
+          line([(16,40),(20,41),(27,40)],shade)
+          line([(20,29),(20,33)],'#f4e5be');line([(24,29),(24,33)],'#f4e5be')
+          # Far and near arms, articulated at elbow, with visible hands.
+          if seated:
+            poly([(27,28),(30,31),(31,35),(37,36),(37,39),(28,39),(25,34)],cloth)
+            poly([(36,36),(41,36+(f%2)),(42,38),(40,40),(35,39)],skin)
+            poly([(15,28),(18,30),(17,36),(25,37),(25,40),(14,39),(12,35)],shade)
+            poly([(24,37),(30,37+(f%2)),(31,39),(28,40),(23,40)],skin)
+          elif row in (7,8,9):
+            arm_y=12+(f%2)*3
+            poly([(27,28),(30,27),(33,18),(31,arm_y),(35,arm_y-1),(37,19),(33,31),(29,34)],cloth)
+            poly([(31,arm_y),(30,arm_y-4),(32,arm_y-7),(36,arm_y-6),(37,arm_y-3),(35,arm_y)],skin)
+            if row in (8,9):
+              poly([(15,28),(12,29),(8,20),(9,arm_y),(13,arm_y),(12,20),(18,29)],shade)
+              poly([(9,arm_y),(7,arm_y-4),(9,arm_y-7),(13,arm_y-6),(14,arm_y-3),(13,arm_y)],skin)
+            else:
+              poly([(15,28),(17,31),(14,41),(10,42),(9,38),(12,30)],shade)
+              poly([(10,41),(14,41),(14,46),(11,48),(8,45)],skin)
+          elif row==6:
+            poly([(27,28),(30,29),(31,26),(28,22),(30,19),(34,24),(35,29),(31,35),(27,34)],cloth)
+            poly([(28,22),(27,19),(30,17),(33,19),(32,23)],skin)
+            poly([(29,16),(34,16),(34,22),(30,22)],'#a8d0d5')
+            poly([(14,28),(17,31),(15,41),(11,43),(9,39),(11,31)],shade)
+          else:
+            swing=stride*.45
+            poly([(14,28),(18,31),(16-swing,38),(13-swing,43),(9-swing,41),(11-swing,35)],shade)
+            poly([(10-swing,41),(14-swing,42),(13-swing,46),(10-swing,48),(8-swing,45)],skin)
+            poly([(27,28),(30,30),(32+swing,37),(34+swing,40),(31+swing,43),(28+swing,39),(25,33)],cloth)
+            poly([(31+swing,41),(35+swing,41),(36+swing,45),(33+swing,47),(30+swing,45)],skin)
+          # Neck and face; stepped curls make the two hair silhouettes distinct.
+          poly([(20,21),(25,21),(25,26),(21,27),(18,24)],skin)
+          poly([(16,10),(23,8),(29,12),(29,16),(32,18),(30,21),(27,24),(20,23),(16,19)],skin)
+          poly([(12,9),(16,6),(20,5),(20,2),(24,3),(23,6),(28,7),(31,10),(29,14),(26,12),(24,15),(21,11),(19,16),(17,15),(16,20),(12,18),(13,15),(10,14)],hair)
+          if alternate:
+            poly([(12,11),(16,12),(16,21),(18,26),(13,25),(10,21)],hair)
+          line([(14,10),(18,8),(22,8)],light_hair)
+          line([(23,9),(27,10),(28,12)],light_hair)
+          line([(26,15),(28,15)],ink)
+          rect((27,16,28,18),ink)
+          if s==2:rect((27,16,27.5,16.5),'#fff2da')
+          line([(28,21),(30,20)],'#a45c4c')
+          line([(19,18),(21,17),(21,20)],'#b87960')
+        if s==2:
+          # Fine-grid fabric seams and directional highlights, not a blur filter.
+          if not curled:
+            line([(17,31),(16.5,35),(17,38)],'#ffe6a9' if not alternate else '#d1e4e2',.5)
+            line([(28,31),(28.5,35),(27.5,38)],shade,.5)
+            for x in (20,22,24):line([(x,36),(x+1,36.5)],'#efcf82' if not alternate else '#a6c9ce',.5)
+            for x,y in legs:line([(x-1,y-1),(x+2,y-1)],'#90a5a0',.5)
+          else:line([(23,39),(25,40),(27,40)],'#ffdda0' if not alternate else '#c0dcdf',.5)
+        sheet.paste(im,(f*W,row*H))
+    file=f'{style}-{"river" if alternate else "sunny"}.png'
+    sheet.save(OUT/file)
+    return file,[W,H]
+
 sprites=[]
 for style in ('a1','a2'):
     for alternate in (False,True):

@@ -65,7 +65,11 @@ const dust = Array.from({ length: 28 }, () => ({
   animationDelay: -Math.random() * 7 + 's',
 }))
 let world: ReturnType<typeof runPixelHome> | undefined
-watch(appearance, (value) => { void world?.setAppearance(value).catch(console.error) })
+watch(appearance, (value) => {
+  void world?.setAppearance(value).then((warning) => {
+    if (warning) life.notify(warning)
+  }).catch(() => life.notify('外观资源无法读取，保留上次可用画面，请修复安装后重试。'))
+})
 let lifecycle: ReturnType<typeof startRoomLifecycle> | undefined
 let mounted = false
 watch(
@@ -107,7 +111,8 @@ onMounted(async () => {
     world = runPixelHome(canvas.value!, act)
     try { await connectAppearance() } catch { /* Default appearance remains available. */ }
     if (!mounted) return
-    await world.setAppearance(appearance.value)
+    const warning = await world.setAppearance(appearance.value)
+    if (warning) life.notify(warning)
     world.grow(life.stats.cups, goal)
     if (life.state.souvenir) world.ownGift()
   } catch (e) {

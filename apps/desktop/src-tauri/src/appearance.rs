@@ -65,6 +65,17 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("life.sqlite3");
         let store = Store::open(&path).unwrap();
+        store
+            .bind(
+                "http://127.0.0.1:9".into(),
+                life_sync::Session {
+                    account: uuid::Uuid::new_v4(),
+                    username: "isolated-qa".into(),
+                    device: uuid::Uuid::new_v4(),
+                    token: "synthetic-offline-only".into(),
+                },
+            )
+            .unwrap();
         for _ in 0..8 {
             store
                 .water(&uuid::Uuid::new_v4().to_string(), "2026-12-31", 1)
@@ -73,6 +84,7 @@ mod tests {
         let revision = store.snapshot().unwrap()["cliRevision"].as_u64().unwrap();
         store.save_room(vec![json!({"id":"legacy-active","title":"旧版进行中任务","created":"2026-12-30","done":null})], "原有身份".into(), false, 0, json!({"skills":[]}), revision).unwrap();
         let pending = store.pending().unwrap();
+        assert!(pending >= 8);
         let batch = serde_json::to_value(store.batch().unwrap()).unwrap();
         let before = std::fs::read(&path).unwrap();
         assert_eq!(preference(&store, None).unwrap(), Appearance::default());
