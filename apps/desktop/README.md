@@ -54,6 +54,8 @@ v0.3.4 的小屋会自动接收[本机 CLI](../../docs/cli.md) 的任务更新�
 
 准备 Node.js 22.12+、pnpm 10.28.2 和稳定版 Rust。Windows 需要 MSVC C++ 构建工具、Windows SDK 和 WebView2。macOS 需要 Xcode 命令行工具。详见 [Tauri 开发环境](https://v2.tauri.app/start/prerequisites/)。
 
+如果本机没有全局 Rust，可在仓库外准备一份工具链并只对本次命令生效，不要改全局环境：`CARGO_HOME` 指向工具链的 `cargo` 目录，`RUSTUP_HOME` 指向 `rustup` 目录，并把 `cargo\bin` 加进 `PATH`。本机验证使用 `D:/oncew/poke_life/.local-tools` 下的 Rust 1.101.0，并额外设置 `CARGO_BUILD_PIPELINING=false` 与 `-j 1` 以避开本机的 metadata stub 报错。
+
 在仓库根目录运行以下命令。
 
 ```sh
@@ -80,6 +82,8 @@ Windows x64 当前用户安装包会生成到 `apps/desktop/src-tauri/target/rel
 ```sh
 pnpm build --bundles nsis
 ```
+
+外观验收有两套隔离脚本，都不接触玩家存档：`node scripts/prepare-appearance-qa.mjs` 准备合成 Web 页面，`node scripts/check-appearance-qa.cjs` 跑 Web 侧检查；`node scripts/prepare-native-appearance-qa.mjs` 生成独立标识的原生 QA 构建，`node scripts/check-native-appearance-qa.cjs` 跑原生侧检查。证据见 [v0.6.0 验收记录](../../docs/verification/v0.6.0.md)。
 
 在 Mac 上生成 Apple Silicon 和 Intel 通用的 DMG。
 

@@ -1,0 +1,38 @@
+[
+  {
+    "name": "plant-growth",
+    "detail": "stem 0 -> 176 px, flower 0 -> 544 px"
+  },
+  {
+    "name": "preview-cancel",
+    "detail": "cancel kept default"
+  },
+  {
+    "name": "switch-keeps-progress",
+    "detail": "life state unchanged across person, room and style switch (220 bytes)"
+  },
+  {
+    "name": "save-a1",
+    "detail": "saved style official.a1 with person official.sunny and room official.sunset"
+  },
+  {
+    "name": "restart-restores",
+    "detail": "restored official.sunny/official.a1/official.sunset"
+  },
+  {
+    "name": "image-failure-fallback",
+    "detail": "save locked while images failed (status: 默认资源也无法读取，请修复安装后重试。) and recovered on retry"
+  },
+  {
+    "name": "web-renders",
+    "detail": "captured A1 a1-sunny.png / a1-sunset.png and A2 a2-sunny.png / a2-sunset.png"
+  },
+  {
+    "name": "outdoor-roundtrip",
+    "detail": "出门 opened the 3D planet and 返回 restored the room"
+  },
+  {
+    "name": "pet-room-consistency",
+    "detail": "pet and room both official.sunny/official.a2/official.sunset"
+  }
+]

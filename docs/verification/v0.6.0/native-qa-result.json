@@ -1,0 +1,87 @@
+{
+  "appData": "C:\\Users\\oncew\\AppData\\Roaming\\com.oncew.pokelife.qa.v060",
+  "first": {
+    "label": "a1",
+    "roomResult": {
+      "window": "room",
+      "restored": {
+        "person": "official.sunny",
+        "style": "official.a2",
+        "room": "official.sunset"
+      },
+      "saved": {
+        "person": "official.sunny",
+        "style": "official.a1",
+        "room": "official.sunset"
+      },
+      "progressUnchanged": true,
+      "cups": 1,
+      "broadcast": null
+    },
+    "petResult": {
+      "window": "pet",
+      "restored": {
+        "person": "official.sunny",
+        "style": "official.a2",
+        "room": "official.sunset"
+      },
+      "saved": null,
+      "progressUnchanged": true,
+      "cups": 0,
+      "broadcast": "official.a1"
+    },
+    "roomHash": "IECAAAECBAgQIEBg3wJmv36B/x8AAP//OVjc1wAAAAZJREFUAwB2Ef1pcK4bZQAAAABJRU5ErkJggg==",
+    "petHash": "eA/M+bWj5t681blfzcivlTy3XuspAAAA///CMr5dAAAABklEQVQDAAJqqAlGKWNWAAAAAElFTkSuQmCC"
+  },
+  "second": {
+    "label": "a2",
+    "roomResult": {
+      "window": "room",
+      "restored": {
+        "person": "official.sunny",
+        "style": "official.a1",
+        "room": "official.sunset"
+      },
+      "saved": {
+        "person": "official.sunny",
+        "style": "official.a2",
+        "room": "official.sunset"
+      },
+      "progressUnchanged": true,
+      "cups": 1,
+      "broadcast": null
+    },
+    "petResult": {
+      "window": "pet",
+      "restored": {
+        "person": "official.sunny",
+        "style": "official.a1",
+        "room": "official.sunset"
+      },
+      "saved": null,
+      "progressUnchanged": true,
+      "cups": 1,
+      "broadcast": "official.a2"
+    },
+    "roomHash": "BAgQIECAAIEtBcQmQIAAgRsK/D8AAAD//6LbuRkAAAAGSURBVAMA2Mf9ocGhdlMAAAAASUVORK5CYII=",
+    "petHash": "d6Dkx44558apln40I14reW491m0AAAD//9w1EtwAAAAGSURBVAMAzhGPGJJjJ84AAAAASUVORK5CYII="
+  },
+  "results": [
+    {
+      "name": "isolated-build",
+      "detail": "QA executable uses its own identifier, so the player save directory is untouched"
+    },
+    {
+      "name": "native-first-run",
+      "detail": "restored official.a2, saved official.a1, cups 1, progress unchanged"
+    },
+    {
+      "name": "native-restart",
+      "detail": "restart restored official.a1 and saved official.a2, cups 1"
+    },
+    {
+      "name": "native-renders",
+      "detail": "A1 and A2 produce different room and pet renders in the native build"
+    }
+  ]
+}

@@ -15,6 +15,7 @@
         "label": "pet",
         "url": "pet.html",
         "title": "小满 · Poke Life",
+        "create": false,
         "width": 218,
         "height": 228,
         "decorations": false,

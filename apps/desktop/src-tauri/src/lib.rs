@@ -12,9 +12,9 @@ mod tray;
 mod windows;
 
 use store::Store;
-use tauri::Manager;
 #[cfg(desktop)]
 use tauri::{Emitter, WindowEvent};
+use tauri::{Manager, WebviewWindowBuilder};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -107,6 +107,19 @@ pub fn run() {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             app.manage(Store::open(&dir.join("life.sqlite3"))?);
+            // Tauri creates config windows before this hook, so a window could call a
+            // command before the store exists and abort the process. Create them here.
+            let deferred: Vec<_> = app
+                .config()
+                .app
+                .windows
+                .iter()
+                .filter(|w| !w.create)
+                .cloned()
+                .collect();
+            for window in deferred {
+                WebviewWindowBuilder::from_config(app.handle(), &window)?.build()?;
+            }
             #[cfg(desktop)]
             {
                 #[cfg(target_os = "macos")]
