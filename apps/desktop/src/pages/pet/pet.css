@@ -28,14 +28,14 @@ button:focus-visible {
   bottom: 9px;
   width: 192px;
   height: 192px;
-  background: url(pet.webp) 0 0/800% 600% no-repeat;
-  animation: frames 1.2s steps(8) infinite;
+  background: transparent;
   cursor: grab;
   filter: drop-shadow(0 6px 3px #51360538);
 }
 #pet:active {
   cursor: grabbing;
 }
+#pet canvas { width: 192px; height: 192px; image-rendering: pixelated; pointer-events: none; }
 output,
 #actions {
   position: absolute;

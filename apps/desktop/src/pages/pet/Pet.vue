@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
+import PixelPet from './PixelPet.vue'
 import { createCompanion, greeting } from './companion'
 import { MoonStar, Play, Footprints } from 'lucide-vue-next'
 import { dateKey, goal } from '@poke-life/game-core'
@@ -168,7 +169,7 @@ onUnmounted(() => {
     @contextmenu.prevent="toggleRest"
     aria-label="小满，拖动移动，双击打开小屋"
     title="拖动移动 · 双击打开小屋 · 右键小憩"
-  ></button>
+  ><PixelPet :pose="pose" :paused="paused" /></button>
   <span v-if="pose === 'yay'" class="stars" aria-hidden="true">✦</span>
   <span v-if="pose === 'rest'" class="zzz" aria-hidden="true">z Z</span>
   <div v-if="reminder" id="actions" class="prompt">

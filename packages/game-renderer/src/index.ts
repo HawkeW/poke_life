@@ -1,4 +1,6 @@
 import * as T from 'three'
+export * from './appearance'
+export { runPixelHome, paintHome } from './pixelHome'
 import { presentationOwner } from './presentation.js'
 import { pinch } from './pinch.js'
 import { furnish, dailyFlower } from './room.js'

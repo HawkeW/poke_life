@@ -114,6 +114,9 @@ importers:
 
   packages/game-renderer:
     dependencies:
+      '@poke-life/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       three:
         specifier: 0.180.0
         version: 0.180.0

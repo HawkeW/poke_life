@@ -4,6 +4,7 @@
   "private": true,
   "exports": "./src/index.ts",
   "dependencies": {
+    "@poke-life/contracts": "workspace:*",
     "three": "0.180.0"
   },
   "devDependencies": {

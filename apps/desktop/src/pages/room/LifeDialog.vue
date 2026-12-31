@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, nextTick } from 'vue'
 import TaskForm from './TaskForm.vue'
+import AppearanceSettings from './AppearanceSettings.vue'
 import { android } from '../../services/native'
 import SyncSettings from './SyncSettings.vue'
 import BackupSettings from './BackupSettings.vue'
@@ -105,6 +106,7 @@ function outside(e: MouseEvent) {
         @added="emit('added')"
       />
       <template v-else-if="page === 'settings'">
+        <AppearanceSettings :key="revision" />
         <form @submit.prevent="submit">
           角色昵称
           <p><input ref="input" v-model="draft" aria-label="角色昵称" maxlength="8" required /></p>

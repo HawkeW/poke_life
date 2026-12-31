@@ -1,4 +1,12 @@
 import { invoke } from '@tauri-apps/api/core'
+import { appearanceSchema, type Appearance } from '@poke-life/contracts'
+export const appearancePreferences = async (value?: Appearance) =>
+  appearanceSchema.parse(await invoke('appearance_preferences', { value: value ? appearanceSchema.parse(value) : null }))
+export const onAppearanceChanged = (fn: (value: Appearance) => void) =>
+  listen<unknown>('appearance-changed', ({ payload }) => {
+    const result = appearanceSchema.safeParse(payload)
+    if (result.success) fn(result.data)
+  })
 import {
   exerciseRecordSchema,
   exerciseOriginSchema,

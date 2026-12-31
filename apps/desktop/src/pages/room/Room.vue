@@ -13,7 +13,8 @@ import {
   Footprints,
 } from 'lucide-vue-next'
 import { goal } from '@poke-life/game-core'
-import { runWorld, type Interaction } from '@poke-life/game-renderer'
+import { runPixelHome, type Interaction } from '@poke-life/game-renderer'
+import { appearance, connectAppearance } from '../../stores/appearance'
 import { portrait, weather, cup, book } from './art'
 import { useLife } from '../../stores/life'
 import { useAudio } from './useAudio'
@@ -63,7 +64,8 @@ const dust = Array.from({ length: 28 }, () => ({
   aspectRatio: 1,
   animationDelay: -Math.random() * 7 + 's',
 }))
-let world: ReturnType<typeof runWorld> | undefined
+let world: ReturnType<typeof runPixelHome> | undefined
+watch(appearance, (value) => { void world?.setAppearance(value).catch(console.error) })
 let lifecycle: ReturnType<typeof startRoomLifecycle> | undefined
 let mounted = false
 watch(
@@ -102,7 +104,10 @@ onMounted(async () => {
   await nextTick()
   if (!mounted) return
   try {
-    world = runWorld(canvas.value!, act)
+    world = runPixelHome(canvas.value!, act)
+    try { await connectAppearance() } catch { /* Default appearance remains available. */ }
+    if (!mounted) return
+    await world.setAppearance(appearance.value)
     world.grow(life.stats.cups, goal)
     if (life.state.souvenir) world.ownGift()
   } catch (e) {
