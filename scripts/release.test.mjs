@@ -273,7 +273,14 @@ test('CI-only verification requires protected-builder signer evidence and reposi
 })
 function mockPublisher(
   t,
-  { existing = false, incomplete = false, uploadFailure = false, mutate = () => {} } = {},
+  {
+    existing = false,
+    incomplete = false,
+    uploadFailure = false,
+    mutate = () => {},
+    listing = (draft) => [draft],
+    getFailure = false,
+  } = {},
 ) {
   const calls = []
   const output = temporary(t)
@@ -290,33 +297,60 @@ function mockPublisher(
         digest: `sha256:${createHash('sha256').update(bytes).digest('hex')}`,
       }
     })
-  const draft = { draft: true, assets: incomplete ? [] : assets }
+  const draft = {
+    id: 123,
+    tag_name: `v${version}`,
+    target_commitish: commit,
+    draft: true,
+    assets: incomplete ? [] : assets,
+  }
   mutate(draft)
+  let created = false
   const execute = (_command, args) => {
     calls.push(args)
-    if (args[0] === 'api')
-      return JSON.stringify(
-        args[1].includes('/releases/tags/') ? draft : existing ? [{ tag_name: `v${version}` }] : [],
-      )
+    if (args[0] === 'api') {
+      if (args[1].includes('/releases/tags/')) throw new Error('HTTP 404: draft unavailable by tag')
+      if (args.includes('PATCH')) return ''
+      if (args.includes('--paginate'))
+        return JSON.stringify([created ? listing(draft) : existing ? [{ tag_name: `v${version}` }] : []])
+      if (getFailure) throw new Error('HTTP 404: release unavailable')
+      assert.equal(args[1], 'repos/HawkeW/poke_life/releases/123')
+      return JSON.stringify(draft)
+    }
     if (args[1] === 'create' && uploadFailure) throw new Error('simulated network failure')
+    if (args[1] === 'create') created = true
     return ''
   }
   return { calls, execute, output }
 }
 test('simulated publication creates draft, verifies complete assets, then publishes once', (t) => {
   const { calls, execute, output } = mockPublisher(t)
+  assert.throws(
+    () => execute('gh', ['api', `repos/HawkeW/poke_life/releases/tags/v${version}`]),
+    /HTTP 404/,
+  )
+  calls.length = 0
   publishDraft(output, version, commit, execute)
   assert(calls.find((args) => args[1] === 'create').includes('--draft'))
-  assert.equal(calls.at(-1)[1], 'edit')
-  assert(calls.at(-1).includes('--draft=false'))
-  assert.equal(calls.filter((args) => args[1] === 'edit').length, 1)
+  assert.deepEqual(calls.at(-1), [
+    'api',
+    'repos/HawkeW/poke_life/releases/123',
+    '--method',
+    'PATCH',
+    '--field',
+    'draft=false',
+  ])
+  assert.equal(calls.filter((args) => args.includes('PATCH')).length, 1)
+  assert(!calls.some((args) => args[1]?.includes('/releases/tags/')))
+  const create = calls.find((args) => args[1] === 'create')
+  assert.equal(create[create.indexOf('--target') + 1], commit)
 })
 test('duplicate release, partial upload or missing assets never reach public publication', (t) => {
   for (const options of [{ existing: true }, { incomplete: true }, { uploadFailure: true }]) {
     const { calls, execute, output } = mockPublisher(t, options)
     assert.throws(() => publishDraft(output, version, commit, execute))
     assert.equal(
-      calls.some((args) => args[1] === 'edit'),
+      calls.some((args) => args.includes('PATCH')),
       false,
     )
   }
@@ -345,7 +379,7 @@ test('all seven remote assets require unique uploaded names, exact sizes and loc
       })
       assert.throws(() => publishDraft(output, version, commit, execute), /integrity mismatch/)
       assert.equal(
-        calls.some((args) => args[1] === 'edit'),
+        calls.some((args) => args.includes('PATCH')),
         false,
       )
     }
@@ -371,9 +405,9 @@ test('all seven remote assets require unique uploaded names, exact sizes and loc
     },
   ]) {
     const { calls, execute, output } = mockPublisher(t, { mutate })
-    assert.throws(() => publishDraft(output, version, commit, execute), /integrity mismatch/)
+    assert.throws(() => publishDraft(output, version, commit, execute), /draft kept private/)
     assert.equal(
-      calls.some((args) => args[1] === 'edit'),
+      calls.some((args) => args.includes('PATCH')),
       false,
     )
   }
@@ -388,6 +422,40 @@ test('dry-run executes without tools, credentials, network or artifacts', (t) =>
   assert.equal(result.status, 0, result.stderr)
   assert.equal(JSON.parse(result.stdout).networkOrWrites, false)
   assert.equal(existsSync(dir), false)
+})
+test('draft discovery and ID read failures never publish or fall back to tag lookup', (t) => {
+  for (const options of [
+    { listing: () => [] },
+    { listing: (draft) => [draft, { ...draft, id: 456 }] },
+    { listing: (draft) => [{ ...draft, id: '123' }] },
+    { listing: (draft) => [{ ...draft, draft: false }] },
+    { listing: (draft) => [{ ...draft, target_commitish: 'main' }] },
+    { listing: (draft) => [{ ...draft, tag_name: 'v0.0.1' }] },
+    { getFailure: true },
+    {
+      mutate: (draft) => {
+        draft.id = 456
+      },
+      listing: (draft) => [{ ...draft, id: 123 }],
+    },
+    {
+      mutate: (draft) => {
+        draft.tag_name = 'v0.0.1'
+      },
+      listing: (draft) => [{ ...draft, tag_name: `v${version}` }],
+    },
+    {
+      mutate: (draft) => {
+        draft.target_commitish = 'main'
+      },
+      listing: (draft) => [{ ...draft, target_commitish: commit }],
+    },
+  ]) {
+    const { calls, execute, output } = mockPublisher(t, options)
+    assert.throws(() => publishDraft(output, version, commit, execute))
+    assert(!calls.some((args) => args.includes('PATCH')))
+    assert(!calls.some((args) => args[1]?.includes('/releases/tags/')))
+  }
 })
 test('CI signing helper isolates and cleans temporary keystore without logging its content', (t) => {
   const dir = temporary(t)

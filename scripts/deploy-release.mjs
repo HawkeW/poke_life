@@ -448,9 +448,18 @@ export function publishDraft(output, version, sourceCommit, execute = run) {
     return { name, size: statSync(file).size, digest: `sha256:${sha(file)}` }
   })
   // Existing release (including a failed draft) is never overwritten implicitly.
-  const existing = JSON.parse(
-    execute('gh', ['api', `repos/${REPO}/releases?per_page=100`], { capture: true }),
-  )
+  // Authorized release listings include drafts; the tag endpoint only guarantees published releases.
+  const listReleases = () => {
+    const pages = JSON.parse(
+      execute('gh', ['api', `repos/${REPO}/releases?per_page=100`, '--paginate', '--slurp'], {
+        capture: true,
+      }),
+    )
+    if (!Array.isArray(pages) || pages.some((page) => !Array.isArray(page)))
+      throw new Error('Invalid release listing; draft kept private')
+    return pages.flat()
+  }
+  const existing = listReleases()
   if (existing.some((release) => release.tag_name === tag))
     throw new Error('Release already exists; inspect/remove failed draft explicitly before retry')
   execute('gh', [
@@ -460,6 +469,8 @@ export function publishDraft(output, version, sourceCommit, execute = run) {
     '--repo',
     REPO,
     '--verify-tag',
+    '--target',
+    sourceCommit,
     '--draft',
     '--title',
     `小满日常 v${version}`,
@@ -467,13 +478,27 @@ export function publishDraft(output, version, sourceCommit, execute = run) {
     path.join(output, 'release-notes.md'),
     ...assets.map((p) => path.join(output, p)),
   ])
+  const matches = listReleases().filter((release) => release?.tag_name === tag)
+  if (
+    matches.length !== 1 ||
+    !Number.isSafeInteger(matches[0].id) ||
+    matches[0].id <= 0 ||
+    matches[0].draft !== true ||
+    matches[0].target_commitish !== sourceCommit
+  )
+    throw new Error('Draft identity ambiguous or mismatched; draft kept private')
+  const releaseId = matches[0].id
+  const endpoint = `repos/${REPO}/releases/${releaseId}`
   const draft = JSON.parse(
-    execute('gh', ['api', `repos/${REPO}/releases/tags/${tag}`], {
+    execute('gh', ['api', endpoint], {
       capture: true,
     }),
   )
   if (
     draft?.draft !== true ||
+    draft.id !== releaseId ||
+    draft.tag_name !== tag ||
+    draft.target_commitish !== sourceCommit ||
     !Array.isArray(draft.assets) ||
     draft.assets.length !== assets.length ||
     expectedAssets.some((expected) => {
@@ -488,7 +513,7 @@ export function publishDraft(output, version, sourceCommit, execute = run) {
     })
   )
     throw new Error('Draft asset integrity mismatch; draft kept private')
-  execute('gh', ['release', 'edit', tag, '--repo', REPO, '--draft=false'])
+  execute('gh', ['api', endpoint, '--method', 'PATCH', '--field', 'draft=false'])
   return sourceCommit
 }
 function checks() {
