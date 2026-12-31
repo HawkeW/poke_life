@@ -1,0 +1,440 @@
+{
+  "schemaVersion": 2,
+  "id": "test.replace",
+  "version": "1.0.0",
+  "name": "测试替换包 · 蓝衣人和星夜小屋",
+  "license": "Test fixture; repository license",
+  "styles": [
+    {
+      "id": "test.style",
+      "name": "测试粗像素",
+      "scale": "coarse"
+    }
+  ],
+  "people": [
+    {
+      "id": "test.person",
+      "name": "测试人 · 蓝衣",
+      "body": "human.standard",
+      "identity": "test.human"
+    }
+  ],
+  "interactions": [
+    {
+      "id": "test.drink",
+      "kind": "drink",
+      "label": "测试喝水",
+      "slot": "test.cup",
+      "anchor": [
+        0.24,
+        0.7
+      ]
+    },
+    {
+      "id": "test.cat",
+      "kind": "cat",
+      "label": "摸摸测试猫",
+      "slot": "test.cat",
+      "anchor": [
+        0.72,
+        0.83
+      ]
+    },
+    {
+      "id": "test.exit",
+      "kind": "exit",
+      "label": "测试出门",
+      "slot": "test.room",
+      "anchor": [
+        0.93,
+        0.9
+      ],
+      "node": "door"
+    },
+    {
+      "id": "test.person",
+      "kind": "person",
+      "label": "测试人",
+      "anchor": [
+        0.5,
+        0.85
+      ]
+    }
+  ],
+  "slots": {
+    "scene": [
+      {
+        "id": "test.room",
+        "kind": "room"
+      }
+    ],
+    "furniture": [
+      {
+        "id": "test.desk",
+        "kind": "desk"
+      },
+      {
+        "id": "test.cup",
+        "kind": "cup"
+      },
+      {
+        "id": "test.cat",
+        "kind": "cat"
+      },
+      {
+        "id": "test.sofa",
+        "kind": "sofa"
+      }
+    ]
+  },
+  "sprites": [
+    {
+      "person": "test.person",
+      "style": "test.style",
+      "body": "human.standard",
+      "renderers": {
+        "2d": {
+          "file": "person.png",
+          "frame": [
+            32,
+            32
+          ],
+          "columns": 4,
+          "rows": 11,
+          "transparent": true,
+          "directions": [
+            "right"
+          ],
+          "mirrorLeft": true,
+          "anchor": [
+            0.5,
+            0.97
+          ],
+          "seat": [
+            0.5,
+            0.72
+          ],
+          "clips": {
+            "idle": {
+              "row": 0,
+              "frames": 2,
+              "fps": 4
+            },
+            "walk": {
+              "row": 1,
+              "frames": 4,
+              "fps": 8
+            },
+            "sit": {
+              "row": 2,
+              "frames": 2,
+              "fps": 4
+            },
+            "work": {
+              "row": 3,
+              "frames": 2,
+              "fps": 4
+            },
+            "rest": {
+              "row": 4,
+              "frames": 2,
+              "fps": 4
+            },
+            "sleep": {
+              "row": 5,
+              "frames": 2,
+              "fps": 4
+            },
+            "drink": {
+              "row": 6,
+              "frames": 2,
+              "fps": 4
+            },
+            "wave": {
+              "row": 7,
+              "frames": 2,
+              "fps": 4
+            },
+            "yay": {
+              "row": 8,
+              "frames": 2,
+              "fps": 4
+            },
+            "stretch": {
+              "row": 9,
+              "frames": 2,
+              "fps": 4
+            },
+            "cat": {
+              "row": 10,
+              "frames": 2,
+              "fps": 4
+            }
+          }
+        },
+        "3d": {
+          "file": "person.glb",
+          "clips": [
+            {
+              "name": "idle",
+              "start": 0,
+              "end": 1,
+              "fps": 4
+            },
+            {
+              "name": "walk-loop",
+              "start": 0,
+              "end": 1,
+              "fps": 6
+            }
+          ],
+          "nodes": {
+            "root": [
+              0.5,
+              1
+            ],
+            "head": [
+              0.5,
+              0.92
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "rooms": [
+    {
+      "id": "test.room",
+      "name": "测试星夜小屋",
+      "anchors": {
+        "idle": [
+          0.5,
+          0.85
+        ],
+        "walk": [
+          0.5,
+          0.85
+        ],
+        "sit": [
+          0.2,
+          0.74
+        ],
+        "work": [
+          0.2,
+          0.74
+        ],
+        "rest": [
+          0.8,
+          0.8
+        ],
+        "sleep": [
+          0.8,
+          0.8
+        ]
+      },
+      "furniture": [
+        {
+          "id": "test.desk",
+          "kind": "desk",
+          "anchor": [
+            0.2,
+            0.74
+          ],
+          "occludes": true,
+          "renderers": {
+            "2d": {
+              "rect": [
+                0.08,
+                0.64,
+                0.28,
+                0.04
+              ]
+            },
+            "3d": {
+              "file": "desk.glb",
+              "position": [
+                -0.6,
+                0,
+                -0.4
+              ],
+              "node": "desk"
+            }
+          }
+        },
+        {
+          "id": "test.cup",
+          "kind": "cup",
+          "anchor": [
+            0.24,
+            0.7
+          ],
+          "occludes": false,
+          "renderers": {
+            "2d": {
+              "rect": [
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "3d": {
+              "file": "cup.glb",
+              "position": [
+                0.4,
+                1.3,
+                0.6
+              ],
+              "node": "liquid"
+            }
+          }
+        },
+        {
+          "id": "test.cat",
+          "kind": "cat",
+          "anchor": [
+            0.72,
+            0.83
+          ],
+          "occludes": false,
+          "renderers": {
+            "2d": {
+              "rect": [
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "3d": {
+              "file": "cat.glb",
+              "position": [
+                2.59,
+                0,
+                1.05
+              ],
+              "node": "head"
+            }
+          }
+        },
+        {
+          "id": "test.sofa",
+          "kind": "sofa",
+          "anchor": [
+            0.8,
+            0.8
+          ],
+          "occludes": true,
+          "renderers": {
+            "2d": {
+              "rect": [
+                0.68,
+                0.7,
+                0.28,
+                0.08
+              ]
+            },
+            "3d": {
+              "file": "desk.glb",
+              "position": [
+                2.5,
+                0,
+                0.4
+              ],
+              "node": "desk"
+            }
+          }
+        }
+      ],
+      "variants": [
+        {
+          "style": "test.style",
+          "body": "human.standard",
+          "renderers": {
+            "2d": {
+              "file": "room.png",
+              "size": [
+                480,
+                270
+              ],
+              "layers": [
+                {
+                  "id": "test.front",
+                  "file": "room-front.png",
+                  "size": [
+                    480,
+                    270
+                  ],
+                  "order": "front"
+                }
+              ]
+            },
+            "3d": {
+              "file": "room.glb",
+              "nodes": {
+                "root": [
+                  0.5,
+                  0.5
+                ],
+                "door": [
+                  0.92,
+                  0.78
+                ]
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "files": [
+    {
+      "path": "cat.glb",
+      "sha256": "11fd170fab6392ce2c90cb3da0bfa82f2072b9d967455ff140be5a4929f32f7e",
+      "bytes": 1200,
+      "mime": "model/gltf-binary"
+    },
+    {
+      "path": "cup.glb",
+      "sha256": "b594998c93f90c02d7cb3d4992e4be0aba96faa1ad095535f7889f68b3aba9f7",
+      "bytes": 1204,
+      "mime": "model/gltf-binary"
+    },
+    {
+      "path": "desk.glb",
+      "sha256": "92558c9ceb1ae0308efbe69ac06482a739035c0a08b54537f4e011ee8b86ad46",
+      "bytes": 1200,
+      "mime": "model/gltf-binary"
+    },
+    {
+      "path": "person.glb",
+      "sha256": "65315520f69fdbbc99943785bded4319afa6d0de012de216fa830531c2250a25",
+      "bytes": 1512,
+      "mime": "model/gltf-binary"
+    },
+    {
+      "path": "person.png",
+      "sha256": "0d90b261133fe0968050b199a6bb2d0820559f2757c8d8eaa9495016093a9f58",
+      "bytes": 1085,
+      "mime": "image/png"
+    },
+    {
+      "path": "room-front.png",
+      "sha256": "0e2c85fb095277f3fa638d53c83816c9c5234840d1735a99fa00ef2a7f882f12",
+      "bytes": 644,
+      "mime": "image/png"
+    },
+    {
+      "path": "room.glb",
+      "sha256": "f0b0ffce1b34f2b2d24560a7f92f89090b75ab1c050af309542d3ffe44b1836e",
+      "bytes": 1292,
+      "mime": "model/gltf-binary"
+    },
+    {
+      "path": "room.png",
+      "sha256": "57a5291bd4add51011e2b14fa4c509855a1cb38b0a4a8618d8dfea9ee0b2ee3d",
+      "bytes": 2176,
+      "mime": "image/png"
+    }
+  ]
+}

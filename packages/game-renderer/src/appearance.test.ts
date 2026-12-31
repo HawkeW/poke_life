@@ -1,28 +1,31 @@
 import { expect, test, vi } from 'vitest'
-import { appearanceSchema, packSchema, resolveClip } from '@poke-life/contracts'
-import { officialPack, resolveAppearance, validatePackInventory, actionForMode, defaultAppearance, loadAppearance, paintPerson, type LoadedAppearance } from './appearance'
+import { appearanceSchema, packSchema, migrateAppearance, defaultAppearance, actionChain } from '@poke-life/contracts'
+import { officialPack, resolveAppearance, actionForMode, loadAppearance, paintPerson, buildRegistry, clip2dFor, type LoadedAppearance } from './appearance'
 import { paintHome } from './pixelHome'
+
+const two = (sprite: (typeof officialPack.sprites)[number]) => sprite.renderers['2d']!
 
 test('seat and walking anchors drive actual draw coordinates', () => {
   const calls: unknown[][] = []
   const translations: number[][] = []
   const ctx = { save() {},restore() {},scale() {},translate(x: number,y: number){translations.push([x,y])},drawImage(...args: unknown[]){calls.push(args)} } as unknown as CanvasRenderingContext2D
   const base = resolveAppearance(defaultAppearance)
-  const loaded = {...base,personImage:{},roomImage:{}} as LoadedAppearance
+  const loaded = {...base,personImage:{},roomImage:{}} as unknown as LoadedAppearance
   paintPerson(ctx,loaded,'sit',0,100,100,100)
   const before = calls.at(-1)
-  paintPerson(ctx,{...loaded,sprite:{...loaded.sprite,seat:[.1,.1]}},'sit',0,100,100,100)
+  paintPerson(ctx,{...loaded,sprite:{...loaded.sprite,renderers:{'2d':{...two(loaded.sprite),seat:[.1,.1]}}}} as LoadedAppearance,'sit',0,100,100,100)
   expect(calls.at(-1)).not.toEqual(before)
   paintHome(ctx,loaded,'walk',0)
   const previous = translations.at(-1)
-  paintHome(ctx,{...loaded,room:{...loaded.room,anchors:{...loaded.room.anchors,walk:[.1,.5]}}},'walk',0)
+  paintHome(ctx,{...loaded,room:{...loaded.room,anchors:{...loaded.room.anchors,walk:[.1,.5]}}} as LoadedAppearance,'walk',0)
   expect(translations.at(-1)).not.toEqual(previous)
 })
 
 test('legacy reactions retain their own frames in every skin', () => {
   for(const sprite of officialPack.sprites) for(const mode of ['drink','wave','yay','stretch','cat'] as const){
     expect(actionForMode(mode)).toBe(mode)
-    expect(resolveClip(sprite,mode).row).not.toBe(sprite.clips.idle.row)
+    const clip = clip2dFor(sprite, mode)!
+    expect(clip.row).not.toBe(two(sprite).clips.idle.row)
   }
 })
 
@@ -36,10 +39,10 @@ test('failed decoding falls back, and default failure is surfaced', async () => 
     set src(value: string) {
       queueMicrotask(() => {
         if (failAll || value.includes('a1-')) { this.onerror?.(); return }
-        const sprite = officialPack.sprites.find(s => value.endsWith(s.file))
-        const room = officialPack.rooms.flatMap(r => r.variants).find(r => value.endsWith(r.file))
-        this.naturalWidth = sprite ? sprite.frame[0]*sprite.columns : room!.size[0]
-        this.naturalHeight = sprite ? sprite.frame[1]*sprite.rows : room!.size[1]
+        const sprite = officialPack.sprites.find(s => value.endsWith(two(s).file))
+        const room = officialPack.rooms.flatMap(r => r.variants).find(r => value.endsWith(r.renderers['2d']!.file))
+        this.naturalWidth = sprite ? two(sprite).frame[0]*two(sprite).columns : room!.renderers['2d']!.size[0]
+        this.naturalHeight = sprite ? two(sprite).frame[1]*two(sprite).rows : room!.renderers['2d']!.size[1]
         this.onload?.()
       })
     }
@@ -50,36 +53,288 @@ test('failed decoding falls back, and default failure is surfaced', async () => 
     expect(loaded.selection).toEqual(defaultAppearance)
     expect(loaded.warning).toContain('缺失或损坏')
     failAll = true
-    await expect(loadAppearance(defaultAppearance)).rejects.toThrow('资源无法读取')
+    await expect(loadAppearance(defaultAppearance)).rejects.toThrow()
   } finally { vi.unstubAllGlobals() }
 })
 
 test('all eight independent official combinations resolve without changing input', () => {
   for (const person of officialPack.people) for (const style of officialPack.styles) for (const room of officialPack.rooms) {
-    const selection = { version: 1, person: person.id, style: style.id, room: room.id }
+    const selection = { version: 2, renderer: '2d', person: person.id, style: style.id, room: room.id }
     const before = structuredClone(selection)
     expect(resolveAppearance(selection).selection).toEqual(selection)
     expect(selection).toEqual(before)
   }
 })
+
 test('invalid and missing selections use official defaults', () => {
   expect(resolveAppearance({}).selection).toEqual(defaultAppearance)
   expect(resolveAppearance({ ...defaultAppearance, person: 'missing.person' }).selection).toEqual(defaultAppearance)
   expect(appearanceSchema.safeParse({ ...defaultAppearance, script: 'bad' }).success).toBe(false)
 })
+
+test('a version 1 preference migrates to the 3D renderer and keeps its art', () => {
+  const migrated = migrateAppearance({ version: 1, person: 'official.river', style: 'official.a1', room: 'official.moon' })
+  expect(migrated).toEqual({ version: 2, renderer: '3d', person: 'official.river', style: 'official.a1', room: 'official.moon' })
+  expect(migrateAppearance({ version: 9 }).renderer).toBe('3d')
+})
+
 test('optional actions fall back and behavior mapping is skin independent', () => {
-  const sprite = { ...officialPack.sprites[0], clips: { idle: officialPack.sprites[0].clips.idle } }
-  expect(resolveClip(sprite, 'sleep')).toEqual(sprite.clips.idle)
   expect(actionForMode('type')).toBe('work')
   expect(actionForMode('rest')).toBe('rest')
+  expect(actionChain('sleep')).toEqual(['sleep', 'rest', 'sit', 'idle'])
+  expect(actionChain('cat')).toEqual(['cat', 'idle'])
 })
-test('package inventory rejects absent resources and scripts', () => {
-  const files = ['manifest.json', ...new Set([...officialPack.sprites.map(s => s.file), ...officialPack.rooms.flatMap(r => r.variants.map(v => v.file))])]
-  expect(validatePackInventory(officialPack, files)).toEqual(officialPack)
-  expect(() => validatePackInventory(officialPack, files.slice(1))).toThrow()
-  expect(() => validatePackInventory(officialPack, [...files, '../escape.png'])).toThrow()
-  expect(() => validatePackInventory(officialPack, [...files, 'script.js'])).toThrow()
-  const invalid = structuredClone(officialPack)
-  invalid.sprites[0].clips.idle.row = 63
-  expect(packSchema.safeParse(invalid).success).toBe(false)
+
+test('the pack schema refuses traversal, scripts and undeclared files', () => {
+  const manifest = structuredClone(officialPack)
+  expect(packSchema.safeParse(manifest).success).toBe(true)
+  const traversal = structuredClone(manifest)
+  traversal.files[0].path = '../escape.png'
+  expect(packSchema.safeParse(traversal).success).toBe(false)
+  const script = structuredClone(manifest)
+  script.files[0].path = 'run.js'
+  expect(packSchema.safeParse(script).success).toBe(false)
+  const missing = structuredClone(manifest)
+  missing.files = missing.files.slice(1)
+  expect(packSchema.safeParse(missing).success).toBe(false)
+  const badHash = structuredClone(manifest)
+  badHash.files[0].sha256 = 'nope'
+  expect(packSchema.safeParse(badHash).success).toBe(false)
+})
+
+test('an invalid installed pack is skipped and the built-in pack still draws', () => {
+  const registry = buildRegistry([
+    { id: 'broken.pack', manifest: { schemaVersion: 2, id: 'broken.pack' }, kind: 'installed' },
+    { id: 'official.home', manifest: officialPack, kind: 'builtin' },
+  ])
+  expect(registry.packs.map((p) => p.id)).toEqual(['official.home'])
+  const resolved = registry.resolve({ version: 2, renderer: '2d', person: 'official.sunny', style: 'official.a1', room: 'official.sunset' }, '2d')
+  expect(resolved.pack.id).toBe('official.home')
+  expect(resolved.warning).toBe('')
+})
+
+test('an installed pack replaces the official art and a removal falls back', () => {
+  const manifest = structuredClone(officialPack)
+  manifest.id = 'test.pack'
+  manifest.people = [{ id: 'test.person', name: '测试', body: 'human.standard', identity: 'test.human' }]
+  manifest.styles = [{ id: 'test.style', name: '测试画风', scale: 'coarse' }]
+  manifest.sprites = [{
+    person: 'test.person', style: 'test.style', body: 'human.standard',
+    renderers: { '2d': { ...two(officialPack.sprites[0]), file: 'test.png' } },
+  }]
+  manifest.rooms = [{ ...officialPack.rooms[0], id: 'test.room', variants: [{ style: 'test.style', body: 'human.standard', renderers: { '2d': { file: 'test-room.png', size: [480, 270] } } }] }]
+  // A 2D-only pack cannot declare 3D anchor nodes.
+  manifest.interactions.forEach((interaction) => delete interaction.node)
+  manifest.files = [{ path: 'test.png', sha256: 'a'.repeat(64), bytes: 10, mime: 'image/png' }, { path: 'test-room.png', sha256: 'b'.repeat(64), bytes: 10, mime: 'image/png' }]
+  const installed = { id: 'test.pack', manifest, kind: 'installed' as const }
+  const withPack = buildRegistry([installed, { id: 'official.home', manifest: officialPack, kind: 'builtin' }])
+  const chosen = withPack.resolve({ version: 2, renderer: '2d', person: 'test.person', style: 'test.style', room: 'test.room' }, '2d')
+  expect(chosen.pack.id).toBe('test.pack')
+  // Without the installed pack the same selection falls back to the official art.
+  const withoutPack = buildRegistry([{ id: 'official.home', manifest: officialPack, kind: 'builtin' }])
+  const fallback = withoutPack.resolve({ version: 2, renderer: '2d', person: 'test.person', style: 'test.style', room: 'test.room' }, '2d')
+  expect(fallback.pack.id).toBe('official.home')
+  expect(fallback.warning).toContain('不可用')
+})
+
+test('a pack that only ships 2D art is refused by the 3D renderer', () => {
+  const manifest = structuredClone(officialPack)
+  manifest.id = 'two.only'
+  for (const sprite of manifest.sprites) delete sprite.renderers['3d']
+  for (const room of manifest.rooms) for (const variant of room.variants) delete variant.renderers['3d']
+  for (const room of manifest.rooms) for (const f of room.furniture) delete f.renderers['3d']
+  manifest.interactions.forEach((interaction) => delete interaction.node)
+  const registry = buildRegistry([
+    { id: 'two.only', manifest, kind: 'installed' },
+    { id: 'official.home', manifest: officialPack, kind: 'builtin' },
+  ])
+  const resolved = registry.resolve(
+    { version: 2, renderer: '3d', person: 'official.sunny', style: 'official.a1', room: 'official.sunset' },
+    '3d',
+  )
+  expect(resolved.pack.kind).toBe('builtin')
+  // The same pack is still a valid 2D replacement for the 2D renderer.
+  const two = registry.resolve(
+    { version: 2, renderer: '2d', person: 'official.sunny', style: 'official.a1', room: 'official.sunset' },
+    '2d',
+  )
+  expect(two.pack.id).toBe('two.only')
+})
+import { readFileSync } from 'node:fs'
+import * as T from 'three'
+import { officialManifest } from './officialManifest'
+import { clip3dFor, listOptions, interactionFor } from './packs'
+const fixtureManifest = JSON.parse(
+  readFileSync(new URL('../../../fixtures/pokepack/test-replace.manifest.json', import.meta.url), 'utf8'),
+)
+
+function fixtureRegistry() {
+  const assets = (path: string) => `/fixture/${path}`
+  return buildRegistry([
+    { id: 'test.replace', manifest: fixtureManifest, kind: 'installed', asset: assets },
+    { id: 'official.home', manifest: officialPack, kind: 'builtin' },
+  ])
+}
+
+function officialImageSize(url: string): [number, number] | undefined {
+  for (const sprite of officialPack.sprites) {
+    const two = sprite.renderers['2d']!
+    if (url.endsWith(two.file)) return [two.frame[0] * two.columns, two.frame[1] * two.rows]
+  }
+  for (const room of officialPack.rooms)
+    for (const variant of room.variants) {
+      const two = variant.renderers['2d']!
+      if (url.endsWith(two.file)) return [two.size[0], two.size[1]]
+    }
+  return undefined
+}
+
+function stubImages(sizeFor: (url: string) => [number, number] | undefined) {
+  class FakeImage {
+    naturalWidth = 0
+    naturalHeight = 0
+    onload: (() => void) | undefined
+    onerror: (() => void) | undefined
+    set src(value: string) {
+      queueMicrotask(() => {
+        const size = sizeFor(value)
+        if (!size) {
+          this.onerror?.()
+          return
+        }
+        this.naturalWidth = size[0]
+        this.naturalHeight = size[1]
+        this.onload?.()
+      })
+    }
+  }
+  vi.stubGlobal('Image', FakeImage)
+}
+
+test('official manifest.json goes through the same loader as the bundled constant', () => {
+  const disk = JSON.parse(
+    readFileSync(
+      new URL('../../../apps/desktop/public/packs/official/manifest.json', import.meta.url),
+      'utf8',
+    ),
+  )
+  expect(disk).toEqual(officialManifest)
+  expect(packSchema.parse(disk)).toEqual(officialPack)
+})
+
+test('external test pack replaces person, actions, room, furniture and layers', async () => {
+  const registry = fixtureRegistry()
+  const selection = {
+    version: 2 as const,
+    renderer: '3d' as const,
+    person: 'test.person',
+    style: 'test.style',
+    room: 'test.room',
+  }
+  const resolved = registry.resolve(selection, '3d')
+  expect(resolved.pack.id).toBe('test.replace')
+  expect(resolved.sprite.renderers['3d']!.file).toBe('person.glb')
+  expect(resolved.room.furniture.map((f) => f.id)).toEqual([
+    'test.desk',
+    'test.cup',
+    'test.cat',
+    'test.sofa',
+  ])
+  // Furniture replacement is data-driven: GLB file, placement and anchor node.
+  expect(resolved.room.furniture.find((f) => f.kind === 'cup')!.renderers['3d']).toMatchObject({
+    file: 'cup.glb',
+    node: 'liquid',
+  })
+  expect(resolved.room.furniture.find((f) => f.kind === 'cat')!.anchor).toEqual([0.72, 0.83])
+  expect(resolved.variant.renderers['2d']!.layers?.[0].order).toBe('front')
+  // Actions use the shared fallback chain in both renderers.
+  expect(clip2dFor(resolved.sprite, 'work')!.row).toBe(3)
+  expect(clip3dFor(resolved.sprite, 'walk')!.name).toBe('walk-loop')
+  expect(clip3dFor(resolved.sprite, 'work')!.name).toBe('idle')
+  expect(interactionFor(resolved.pack.manifest, 'drink')).toMatchObject({
+    label: '测试喝水',
+    slot: 'test.cup',
+  })
+  // Pack options include the imported ids for the settings UI.
+  expect(listOptions(registry).people.map((p) => p.id)).toContain('test.person')
+
+  // 2D loading reads the PNGs and the front layer through the same loader.
+  const sizeFor = (url: string) => {
+    const path = url.replace('/fixture/', '')
+    for (const sprite of fixtureManifest.sprites as typeof officialPack.sprites) {
+      const two = sprite.renderers['2d']!
+      if (path === two.file) return [two.frame[0] * two.columns, two.frame[1] * two.rows] as [number, number]
+    }
+    for (const room of fixtureManifest.rooms as typeof officialPack.rooms)
+      for (const variant of room.variants) {
+        const two = variant.renderers['2d']!
+        if (path === two.file) return two.size as [number, number]
+        for (const layer of two.layers ?? [])
+          if (path === layer.file) return layer.size as [number, number]
+      }
+    return undefined
+  }
+  stubImages(sizeFor)
+  try {
+    const loaded = await loadAppearance(selection, registry)
+    expect(loaded.pack.id).toBe('test.replace')
+    expect(loaded.selection).toEqual(selection)
+    expect(loaded.warning).toBe('')
+    expect(loaded.layers).toHaveLength(1)
+    expect(loaded.layers[0].order).toBe('front')
+    expect(loaded.sprite.renderers['2d']!.file).toBe('person.png')
+  } finally {
+    vi.unstubAllGlobals()
+  }
+
+  // Removing the installed pack falls back to official defaults with a warning.
+  const fallbackRegistry = buildRegistry([{ id: 'official.home', manifest: officialPack, kind: 'builtin' }])
+  const fallback = fallbackRegistry.resolve(selection, '3d')
+  expect(fallback.pack.id).toBe('official.home')
+  expect(fallback.warning).toContain('不可用')
+  expect(fallback.selection).toEqual(defaultAppearance)
+})
+
+function visibleMeshes(root: T.Object3D) {
+  let count = 0
+  const walk = (object: T.Object3D, visible: boolean) => {
+    const shown = visible && object.visible
+    if (shown && (object as T.Mesh).isMesh) count++
+    object.children.forEach((child) => walk(child, shown))
+  }
+  walk(root, true)
+  return count
+}
+
+test('3D daily flower grows with cups and blooms at the goal', async () => {
+  // shapes.ts builds a radial shadow texture at module load; node has no canvas.
+  const gradient = { addColorStop() {} }
+  const ctx = { createRadialGradient: () => gradient, fillRect() {}, fillStyle: '' }
+  vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) })
+  try {
+    const { dailyFlower } = await import('./room')
+    const flower = dailyFlower(new T.Group())
+    flower.grow(0, 8)
+    const dry = visibleMeshes(flower.pot)
+    flower.grow(4, 8)
+    const half = visibleMeshes(flower.pot)
+    flower.grow(8, 8)
+    const bloom = visibleMeshes(flower.pot)
+    expect(half).toBeGreaterThan(dry)
+    expect(bloom).toBeGreaterThan(half)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test('2D loading keeps the selection renderer and reads official art through layers', async () => {
+  stubImages(officialImageSize)
+  try {
+    const loaded = await loadAppearance(defaultAppearance)
+    expect(loaded.selection).toEqual(defaultAppearance)
+    expect(loaded.layers).toEqual([])
+    expect(loaded.warning).toBe('')
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

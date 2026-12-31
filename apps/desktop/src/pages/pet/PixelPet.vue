@@ -2,6 +2,7 @@
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { actionForMode, loadAppearance, paintPerson, type LoadedAppearance } from '@poke-life/game-renderer'
 import { appearance, connectAppearance } from '../../stores/appearance'
+import { connectPacks, packRegistry, packRevision } from '../../stores/packs'
 
 const props = defineProps<{ pose: string; paused: boolean }>()
 const canvas = ref<HTMLCanvasElement>()
@@ -10,12 +11,14 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
 async function load() {
   const request = ++revision
   try {
-    const next = await loadAppearance(appearance.value)
+    const next = await loadAppearance(appearance.value, packRegistry.value)
     if (!stopped && request === revision) loaded = next
   } catch { /* Keep the last successfully decoded appearance. */ }
 }
 watch(appearance, load)
+watch(packRevision, load)
 onMounted(async () => {
+  try { await connectPacks() } catch { /* The built-in pack still works offline. */ }
   try { await connectAppearance() } catch { /* The official default still works offline. */ }
   if (stopped) return
   await load()

@@ -359,7 +359,7 @@ export function furnish(scene: T.Object3D) {
   ring(cup, 0x68c5e8, 0.162, 0.201, 0, 0.091, 0.027)
   ball(cup, cream, 0, 0.193, 0.157, 0.055, 0.06, 0.01)
   bake(cup)
-  return { cup, deskGroup, setTime, door }
+  return { cup, deskGroup, setTime, door, room: p }
 }
 
 export function dailyFlower(scene: T.Object3D) {

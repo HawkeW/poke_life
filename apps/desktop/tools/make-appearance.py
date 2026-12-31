@@ -2,6 +2,7 @@
 Run: python apps/desktop/tools/make-appearance.py (Pillow 12).
 """
 from pathlib import Path
+import hashlib
 import json
 import math
 from PIL import Image, ImageDraw
@@ -9,107 +10,6 @@ from PIL import Image, ImageDraw
 ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / 'apps/desktop/public/packs/official'
 OUT.mkdir(parents=True, exist_ok=True)
-
-def person(style, alternate):
-    scale = 1 if style == 'a1' else 2
-    w, h = 48 * scale, 64 * scale
-    sheet = Image.new('RGBA', (w * 4, h * 11))
-    for row in range(11):
-        for frame in range(4):
-            im = Image.new('RGBA', (48, 64))
-            d = ImageDraw.Draw(im)
-            hair = '#342b39' if alternate else '#57382d'
-            shirt = '#8badb7' if alternate else '#efbc50'
-            shade = '#5b798c' if alternate else '#c68932'
-            skin = '#c59172' if alternate else '#efb28c'
-            edge = '#352f39'
-            seated = row in (2, 3)
-            sleeping = row == 5
-            bob = (frame % 2) if row in (0, 1) else 0
-            def box(rect, fill, outline=None):
-                x1, y1, x2, y2 = rect
-                d.rectangle((x1, y1+bob, x2, y2+bob), fill, outline)
-            # Human proportions: hair, face and neck distinct from hoodie and hands.
-            if alternate:
-                box((14, 6, 30, 29), hair)
-                box((12, 13, 16, 31), hair)
-            box((15, 8, 29, 23), skin, edge)
-            box((13, 6, 28, 13), hair)
-            box((12, 10, 17, 18), hair)
-            box((17, 5, 24, 7), hair)
-            box((18, 12, 20, 16), hair)
-            box((27, 14, 30, 18), skin)
-            box((26, 14, 27, 15), edge)
-            if row in (4, 5):
-                box((25, 15, 28, 15), edge)
-            box((27, 20, 29, 20), '#a6534c')
-            box((20, 23, 24, 26), skin, edge)
-            box((13, 27, 29, 43), shirt, edge)
-            box((14, 25, 26, 28), shade, edge)
-            box((16, 29, 18, 33), '#f9e7ad')
-            box((23, 29, 24, 33), '#f9e7ad')
-            box((20, 36, 27, 40), shade)
-            box((14, 40, 29, 43), shade)
-            if seated:
-                box((15, 44, 32, 49), '#344a52', edge)
-                box((28, 48, 33, 57), '#344a52', edge)
-                box((27, 57, 37, 60), '#a9524f', edge)
-                box((27, 60, 38, 61), '#f6e7c7')
-                box((26, 32, 30, 38), shirt, edge)
-                box((29, 36 + frame % 2, 39, 39 + frame % 2), skin, edge)
-            else:
-                stride = [0, 3, 0, -3][frame] if row == 1 else 0
-                box((14+stride, 44, 20+stride, 56), '#344a52', edge)
-                box((24-stride, 44, 29-stride, 56), '#344a52', edge)
-                box((14+stride, 54, 20+stride, 56), '#7e9b9b')
-                box((24-stride, 54, 29-stride, 56), '#7e9b9b')
-                for x in (12+stride, 23-stride):
-                    box((x, 57, x+10, 60), '#ad4e49', edge)
-                    box((x, 60, x+11, 61), '#fff0d2')
-                    box((x+5, 57, x+7, 58), '#fff0d2')
-                swing = [0, 2, 0, -2][frame] if row == 1 else 0
-                box((10-swing, 29, 14-swing, 42), shade, edge)
-                box((10-swing, 42, 14-swing, 46), skin, edge)
-                box((29+swing, 29, 33+swing, 42), shirt, edge)
-                box((29+swing, 42, 33+swing, 46), skin, edge)
-            if row >= 6:
-                # Distinct legacy reactions: lifted cup, waving hand, two raised
-                # arms, stretching arms, and a lowered hand toward the cat.
-                im.paste((0,0,0,0),(8,27,15,48))
-                im.paste((0,0,0,0),(30,27,37,48))
-                if row == 6:
-                    box((10,29,14,42),shade,edge)
-                    box((29,23,33,34),shirt,edge)
-                    box((27,20,32,25),skin,edge)
-                    box((29,17,34,22),'#9ac7ce',edge)
-                elif row in (7,8,9):
-                    raised = 12+(frame%2)*3
-                    box((29,raised,34,31),shirt,edge)
-                    box((29,raised-4,34,raised),skin,edge)
-                    if row in (8,9):
-                        box((8,raised,14,31),shade,edge)
-                        box((8,raised-4,14,raised),skin,edge)
-                    else: box((9,29,14,44),shade,edge)
-                else:
-                    box((10,29,14,43),shade,edge)
-                    box((29,32,34,46),shirt,edge)
-                    box((32,44,38,48),skin,edge)
-            if sleeping:
-                im = im.rotate(90, expand=False).transpose(Image.Transpose.FLIP_LEFT_RIGHT)
-            im = im.resize((w, h), Image.Resampling.NEAREST)
-            # A2 has extra fine-grid hair, fabric highlights and visible stitching.
-            if scale == 2:
-                d2 = ImageDraw.Draw(im)
-                if not sleeping:
-                    for x, y in ((29, 17), (33, 14), (39, 13), (46, 14), (51, 20)):
-                        d2.line((x, y+2*bob, x+5, y+2*bob-1), fill='#9a6a4c' if not alternate else '#726071')
-                    d2.line((31, 58+2*bob, 31, 78+2*bob), fill='#ffe1a0' if not alternate else '#c6d9d3')
-                    d2.line((34, 84+2*bob, 55, 84+2*bob), fill='#b27c36' if not alternate else '#526e83')
-                    d2.point((52, 30+2*bob), fill='#fff4dc')
-            sheet.paste(im, (frame*w, row*h))
-    file = f'{style}-{"river" if alternate else "sunny"}.png'
-    sheet.save(OUT/file)
-    return file, [w, h]
 
 def room(style, moon):
     s = 1 if style == 'a1' else 2
@@ -317,20 +217,85 @@ def person(style, alternate):
     sheet.save(OUT/file)
     return file,[W,H]
 
+# The manifest is versioned and shared by every renderer. The common slots name
+# their 2D occlusion rectangle and their 3D placement; the procedural 3D scene is
+# a bundled adapter, so a GLB pack can replace every slot through the same schema.
+CLIPS = ('idle','walk','sit','work','rest','sleep','drink','wave','yay','stretch','cat')
+def furniture(id, kind, anchor, occludes, rect, position, node):
+    return dict(
+        id=id, kind=kind, anchor=anchor, occludes=occludes,
+        renderers={
+            '2d': dict(rect=rect),
+            '3d': dict(builtin='office-v1', position=position, node=node),
+        })
+
+FURNITURE = [
+    furniture('official.desk', 'desk', [.16,.734], True, [.048,.637,.245,.03], [-0.63,0,-0.46], 'desk'),
+    furniture('official.sofa', 'sofa', [.82,.8], True, [.706,.715,.27,.07], [2.5,0,0.4], 'sofa'),
+    furniture('official.cup', 'cup', [.16,.7], False, [0,0,0,0], [1.57,1.48,0.63], 'cup'),
+    furniture('official.cat', 'cat', [.72,.83], False, [0,0,0,0], [2.59,0,1.05], 'cat'),
+    furniture('official.flower', 'plant', [.71,.53], False, [0,0,0,0], [-2.45,0.6,2.12], 'flower'),
+    furniture('official.souvenir', 'souvenir', [.375,.61], False, [0,0,0,0], [-0.06,1.42,1.49], 'souvenir'),
+]
+ANCHORS = dict(idle=[.49,.85], walk=[.49,.85], sit=[.16,.734], work=[.16,.734], rest=[.82,.8], sleep=[.82,.8])
+
+def file_entry(name):
+    path = OUT / name
+    return dict(path=name, sha256=hashlib.sha256(path.read_bytes()).hexdigest(), bytes=path.stat().st_size, mime='image/png')
+
 sprites=[]
 for style in ('a1','a2'):
     for alternate in (False,True):
         file,frame=person(style,alternate)
-        sprites.append(dict(person='official.river' if alternate else 'official.sunny',style=f'official.{style}',body='human.standard',file=file,frame=frame,columns=4,rows=11,transparent=True,directions=['right'],mirrorLeft=True,anchor=[.5,.97],seat=[.5,.72],clips={a:dict(row=i,frames=4,fps=6 if a=='walk' else 3) for i,a in enumerate(('idle','walk','sit','work','rest','sleep','drink','wave','yay','stretch','cat'))}))
+        sprites.append(dict(
+            person='official.river' if alternate else 'official.sunny',
+            style=f'official.{style}',
+            body='human.standard',
+            renderers={
+                '2d': dict(file=file, frame=frame, columns=4, rows=11, transparent=True,
+                           directions=['right'], mirrorLeft=True, anchor=[.5,.97], seat=[.5,.72],
+                           clips={a: dict(row=i, frames=4, fps=6 if a=='walk' else 3) for i,a in enumerate(CLIPS)}),
+                '3d': dict(builtin='human-v1',
+                           clips=[dict(name=a, start=float(i*4), end=float(i*4+3), fps=6 if a=='walk' else 3) for i,a in enumerate(CLIPS)],
+                           nodes={'root':[.5,1], 'head':[.5,.92]}),
+            }))
 rooms=[]
 for moon in (False,True):
     variants=[]
     for style in ('a1','a2'):
         file,size=room(style,moon)
-        variants.append(dict(style=f'official.{style}',body='human.standard',file=file,size=size,anchors=dict(idle=[.49,.85],walk=[.49,.85],sit=[.16,.734],work=[.16,.734],rest=[.82,.8],sleep=[.82,.8]),furniture=[dict(id='official.desk',anchor=[.16,.734],occludes=True,rect=[.048,.637,.245,.03]),dict(id='official.sofa',anchor=[.82,.8],occludes=True,rect=[.706,.715,.27,.07])]))
-    rooms.append(dict(id='official.moon' if moon else 'official.sunset',name='月光公寓' if moon else '夕阳公寓',variants=variants))
-manifest=dict(schemaVersion=1,id='official.home',version='1.0.0',name='另一个自己 · 官方像素小屋',license='Original Poke Life artwork; repository license',styles=[dict(id='official.a1',name='A1 经典粗像素',scale='coarse'),dict(id='official.a2',name='A2 精致像素',scale='fine')],people=[dict(id='official.sunny',name='晴 · 棕发黄卫衣',body='human.standard'),dict(id='official.river',name='川 · 深发蓝外套',body='human.standard')],sprites=sprites,rooms=rooms)
-text=json.dumps(manifest,ensure_ascii=False,indent=2)+'\n'
-(OUT/'manifest.json').write_text(text,encoding='utf8')
-(ROOT/'packages/game-renderer/src/officialManifest.ts').write_text('// Generated by apps/desktop/tools/make-appearance.py; do not edit.\nexport const officialManifest = '+text,encoding='utf8')
-print('Generated four transparent spritesheets and four independent room backgrounds.')
+        variants.append(dict(style=f'official.{style}', body='human.standard', renderers={
+            '2d': dict(file=file, size=size),
+            '3d': dict(builtin='office-v1', nodes={'root':[.5,.5], 'door':[.92,.78], 'desk':[.16,.73]}),
+        }))
+    rooms.append(dict(id='official.moon' if moon else 'official.sunset',
+        name='月光公寓' if moon else '夕阳公寓',
+        anchors=ANCHORS, furniture=FURNITURE, variants=variants))
+
+files = sorted({s['renderers']['2d']['file'] for s in sprites} | {v['renderers']['2d']['file'] for r in rooms for v in r['variants']})
+manifest = dict(
+    schemaVersion=2,
+    id='official.home',
+    version='1.0.0',
+    name='另一个自己 · 官方小屋',
+    license='Original Poke Life artwork; repository license',
+    styles=[dict(id='official.a1', name='A1 经典粗像素', scale='coarse'), dict(id='official.a2', name='A2 精致像素', scale='fine')],
+    people=[dict(id='official.sunny', name='晴 · 棕发黄卫衣', body='human.standard', identity='official.human'),
+            dict(id='official.river', name='川 · 深发蓝外套', body='human.standard', identity='official.human')],
+    interactions=[
+        dict(id='official.drink', kind='drink', label='喝水', slot='official.cup', anchor=[.16,.7]),
+        dict(id='official.cat', kind='cat', label='摸摸小橘', slot='official.cat', anchor=[.72,.83]),
+        dict(id='official.exit', kind='exit', label='出门', slot='official.office', anchor=[.93,.9], node='door'),
+        dict(id='official.souvenir', kind='souvenir', label='查看水滴摆件', slot='official.souvenir', anchor=[.375,.61]),
+        dict(id='official.flower', kind='flower', label='今日小花', slot='official.flower', anchor=[.71,.53]),
+        dict(id='official.person', kind='person', label='小满', anchor=[.49,.85]),
+    ],
+    slots=dict(scene=[dict(id='official.office', kind='room'), dict(id='official.planet', kind='planet')],
+               furniture=[dict(id=f['id'], kind=f['kind']) for f in FURNITURE]),
+    sprites=sprites, rooms=rooms,
+    files=[file_entry(name) for name in files],
+)
+text=json.dumps(manifest,ensure_ascii=False,indent=2,sort_keys=False)+'\n'
+(OUT/'manifest.json').write_text(text,encoding='utf8',newline='\n')
+(ROOT/'packages/game-renderer/src/officialManifest.ts').write_text('// Generated by apps/desktop/tools/make-appearance.py; do not edit.\nexport const officialManifest = '+text,encoding='utf8',newline='\n')
+print('Generated four transparent spritesheets, four independent room backgrounds and one versioned manifest.')

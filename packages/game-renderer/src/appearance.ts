@@ -1,91 +1,189 @@
 import {
-  appearanceSchema, defaultAppearance, packSchema, resolveClip,
-  type Appearance, type AppearancePack, type AvatarAction,
+  defaultAppearance,
+  migrateAppearance,
+  packSchema,
+  type Appearance,
+  type AvatarAction,
 } from '@poke-life/contracts'
+import {
+  buildRegistry,
+  clip2dFor,
+  type PackRegistry,
+  type PackSource,
+  type ResolvedSelection,
+  type Room2d,
+} from './packs'
 import { officialManifest } from './officialManifest'
 
+export { defaultAppearance, migrateAppearance }
+export { buildRegistry, clip2dFor, clip3dFor, interactionFor, listOptions, variantFor } from './packs'
+export type { Appearance, AvatarAction, PackRegistry, PackSource, ResolvedSelection }
+
+// The built-in pack ships with the app. Desktops fetch its manifest.json first
+// and feed it through the same loader as imported packs; this bundled copy is
+// the offline fallback and the shape used by tests and generators.
 export const officialPack = packSchema.parse(officialManifest)
-export { defaultAppearance, resolveClip }
-export type { Appearance, AvatarAction }
-export function resolveAppearance(input: unknown, pack: AppearancePack = officialPack): ResolvedAppearance {
-  const result = appearanceSchema.safeParse(input)
-  const selection = result.success ? result.data : defaultAppearance
-  const sprite = pack.sprites.find((s) => s.person === selection.person && s.style === selection.style)
-  const room = pack.rooms.find((r) => r.id === selection.room)?.variants.find((r) => r.style === selection.style && r.body === sprite?.body)
-  if (!sprite || !room) {
-    if (pack === officialPack && selection.person === defaultAppearance.person && selection.style === defaultAppearance.style && selection.room === defaultAppearance.room) throw new Error('官方默认资源定义损坏')
-    return { ...resolveAppearance(defaultAppearance), warning: '外观资源不兼容，已使用官方默认外观。' }
+export function officialSource(manifest: unknown = officialManifest): PackSource {
+  return {
+    id: 'official.home',
+    manifest,
+    kind: 'builtin',
+    asset: (path) => `/packs/official/${path}`,
   }
-  return { selection, sprite, room, warning: result.success ? '' : '外观配置无效，已使用默认外观。' }
 }
+export const officialPackSource: PackSource = officialSource()
+export function officialRegistry(): PackRegistry {
+  return buildRegistry([officialPackSource])
+}
+
 export type ResolvedAppearance = {
   selection: Appearance
-  sprite: AppearancePack['sprites'][number]
-  room: AppearancePack['rooms'][number]['variants'][number]
+  sprite: ResolvedSelection['sprite']
+  room: ResolvedSelection['room']
+  variant: ResolvedSelection['variant']
   warning: string
 }
-// A future ZIP reader supplies an inventory here before any decoding or extraction.
-export function validatePackInventory(input: unknown, files: readonly string[]) {
-  const pack = packSchema.parse(input)
-  if (files.length > 512 || new Set(files).size !== files.length) throw new Error('资源文件数量或重复路径无效')
-  if (!files.includes('manifest.json')) throw new Error('缺少 manifest.json')
-  for (const file of files) {
-    if (file !== 'manifest.json' && !/^(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.png$/.test(file)) throw new Error('禁止脚本、路径穿越和非 PNG 文件')
+
+// Resolves the selection against the registry without loading any image.
+// The renderer comes from the selection, so 3D selections resolve 3D payloads.
+export function resolveAppearance(
+  input: unknown,
+  registry: PackRegistry = officialRegistry(),
+): ResolvedAppearance {
+  const selection = migrateAppearance(input)
+  const resolved = registry.resolve(selection, selection.renderer)
+  return {
+    selection: resolved.selection,
+    sprite: resolved.sprite,
+    room: resolved.room,
+    variant: resolved.variant,
+    warning: resolved.warning,
   }
-  for (const resource of [...pack.sprites, ...pack.rooms.flatMap((r) => r.variants)]) {
-    if (!files.includes(resource.file)) throw new Error(`缺少资源：${resource.file}`)
-  }
-  return pack
 }
-function image(file: string, width: number, height: number): Promise<HTMLImageElement> {
+
+function image(url: string, width: number, height: number): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image()
     const timer = setTimeout(() => reject(new Error('资源加载超时')), 5000)
     img.onload = () => {
       clearTimeout(timer)
-      if (img.naturalWidth !== width || img.naturalHeight !== height) reject(new Error(`资源尺寸不匹配：${file}`))
+      if (img.naturalWidth !== width || img.naturalHeight !== height)
+        reject(new Error(`资源尺寸不匹配：${url}`))
       else resolve(img)
     }
-    img.onerror = () => { clearTimeout(timer); reject(new Error(`资源无法读取：${file}`)) }
-    img.src = `/packs/official/${file}`
+    img.onerror = () => {
+      clearTimeout(timer)
+      reject(new Error(`资源无法读取：${url}`))
+    }
+    img.src = url
   })
 }
-export async function loadAppearance(input: unknown): Promise<ResolvedAppearance & { personImage: HTMLImageElement; roomImage: HTMLImageElement }> {
-  const resolved: ResolvedAppearance = resolveAppearance(input)
-  async function load(value: ResolvedAppearance) {
-    const { sprite, room } = value
-    const [personImage, roomImage] = await Promise.all([
-      image(sprite.file, sprite.frame[0] * sprite.columns, sprite.frame[1] * sprite.rows),
-      image(room.file, room.size[0], room.size[1]),
+
+export type LoadedLayer = { order: 'back' | 'front'; image: HTMLImageElement }
+
+type Loaded2d = ResolvedSelection & {
+  personImage: HTMLImageElement
+  roomImage: HTMLImageElement
+  layers: LoadedLayer[]
+}
+export type LoadedAppearance = ResolvedAppearance & {
+  pack: ResolvedSelection['pack']
+  personImage: HTMLImageElement
+  roomImage: HTMLImageElement
+  layers: LoadedLayer[]
+}
+
+// Loads the 2D art for a selection (used by the pixel renderer, previews and the
+// desktop pet). A broken pack falls back to the built-in one, and a broken
+// built-in pack is reported instead of showing an empty room.
+export async function loadAppearance(
+  input: unknown,
+  registry: PackRegistry = officialRegistry(),
+): Promise<LoadedAppearance> {
+  const selection = migrateAppearance(input)
+  const resolved = registry.resolve(selection, '2d')
+  async function load(value: ResolvedSelection): Promise<Loaded2d> {
+    const two = value.sprite.renderers['2d']!
+    const room2d: Room2d = value.variant.renderers['2d']!
+    const [personImage, roomImage, layers] = await Promise.all([
+      image(await value.pack.asset(two.file), two.frame[0] * two.columns, two.frame[1] * two.rows),
+      image(await value.pack.asset(room2d.file), room2d.size[0], room2d.size[1]),
+      Promise.all(
+        (room2d.layers ?? []).map(async (layer) => ({
+          order: layer.order,
+          image: await image(
+            await value.pack.asset(layer.file),
+            layer.size[0],
+            layer.size[1],
+          ),
+        })),
+      ),
     ])
-    return { ...value, personImage, roomImage }
+    return { ...value, personImage, roomImage, layers }
   }
-  try { return await load(resolved) }
-  catch {
-    const fallback = await load(resolveAppearance(defaultAppearance))
-    return { ...fallback, warning: '外观图片缺失或损坏，已使用官方默认外观。' }
+  try {
+    const loaded = await load(resolved)
+    return {
+      selection: loaded.selection,
+      pack: loaded.pack,
+      sprite: loaded.sprite,
+      room: loaded.room,
+      variant: loaded.variant,
+      personImage: loaded.personImage,
+      roomImage: loaded.roomImage,
+      layers: loaded.layers,
+      warning: loaded.warning,
+    }
+  } catch {
+    const fallback = registry.resolve({ ...defaultAppearance, renderer: selection.renderer }, '2d')
+    if (!fallback.sprite.renderers['2d'] || !fallback.variant.renderers['2d'])
+      throw new Error('默认资源也无法读取')
+    const loaded = await load(fallback)
+    return {
+      selection: loaded.selection,
+      pack: loaded.pack,
+      sprite: loaded.sprite,
+      room: loaded.room,
+      variant: loaded.variant,
+      personImage: loaded.personImage,
+      roomImage: loaded.roomImage,
+      layers: loaded.layers,
+      warning: '外观图片缺失或损坏，已使用官方默认外观。',
+    }
   }
 }
-export type LoadedAppearance = Awaited<ReturnType<typeof loadAppearance>>
+
 export function actionForMode(mode: string): AvatarAction {
   if (mode === 'rest') return 'rest'
   if (mode === 'sleep') return 'sleep'
   if (mode === 'walk') return 'walk'
   if (mode === 'sit') return 'sit'
-  if (mode === 'idle' || mode === 'yay' || mode === 'wave' || mode === 'drink' || mode === 'stretch' || mode === 'cat') return mode
+  if (mode === 'idle' || mode === 'yay' || mode === 'wave' || mode === 'drink' || mode === 'stretch' || mode === 'cat')
+    return mode
   return 'work'
 }
-export function paintPerson(ctx: CanvasRenderingContext2D, loaded: LoadedAppearance, action: AvatarAction, seconds: number, x: number, y: number, height: number, left = false) {
+
+export function paintPerson(
+  ctx: CanvasRenderingContext2D,
+  loaded: LoadedAppearance,
+  action: AvatarAction,
+  seconds: number,
+  x: number,
+  y: number,
+  height: number,
+  left = false,
+) {
   const { sprite, personImage } = loaded
-  const clip = resolveClip(sprite, action)
+  const two = sprite.renderers['2d']!
+  const clip = clip2dFor(sprite, action)!
   const frame = Math.floor(seconds * clip.fps) % clip.frames
-  const [w, h] = sprite.frame
-  const width = height * w / h
-  const anchor = action === 'sit' || action === 'work' ? sprite.seat : sprite.anchor
+  const [w, h] = two.frame
+  const width = (height * w) / h
+  const anchor = action === 'sit' || action === 'work' ? two.seat : two.anchor
   ctx.save()
   ctx.imageSmoothingEnabled = false
   ctx.translate(x, y)
   if (left) ctx.scale(-1, 1)
-  ctx.drawImage(personImage, frame*w, clip.row*h, w, h, -width*anchor[0], -height*anchor[1], width, height)
+  ctx.drawImage(personImage, frame * w, clip.row * h, w, h, -width * anchor[0], -height * anchor[1], width, height)
   ctx.restore()
 }

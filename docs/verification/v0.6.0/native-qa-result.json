@@ -1,70 +1,165 @@
 {
   "appData": "C:\\Users\\oncew\\AppData\\Roaming\\com.oncew.pokelife.qa.v060",
-  "first": {
-    "label": "a1",
-    "roomResult": {
-      "window": "room",
-      "restored": {
-        "person": "official.sunny",
-        "style": "official.a2",
-        "room": "official.sunset"
+  "runs": {
+    "fresh": {
+      "initial": {
+        "stored": {
+          "version": 2,
+          "renderer": "3d",
+          "person": "official.sunny",
+          "style": "official.a2",
+          "room": "official.sunset"
+        },
+        "canvas": {
+          "renderer": "3d",
+          "pack": "official.home",
+          "person": "official.sunny",
+          "style": "official.a2",
+          "room": "official.sunset",
+          "webgl": true
+        },
+        "registry": [
+          "official.home"
+        ],
+        "cups": 1
       },
-      "saved": {
-        "person": "official.sunny",
-        "style": "official.a1",
-        "room": "official.sunset"
+      "imported": {
+        "pack": {
+          "id": "test.replace",
+          "name": "测试替换包 · 蓝衣人和星夜小屋",
+          "version": "1.0.0",
+          "enabled": true,
+          "installedAt": "2026-12-31T23:51:36.047046600+08:00",
+          "files": 8
+        },
+        "registry": [
+          "test.replace",
+          "official.home"
+        ]
       },
-      "progressUnchanged": true,
-      "cups": 1,
-      "broadcast": null
+      "invalid": {
+        "schema": "资源包清单无法读取：missing field `people` at line 1 column 90",
+        "bytes": "资源包不是有效的 ZIP 文件"
+      },
+      "pack3d": {
+        "stored": {
+          "version": 2,
+          "renderer": "3d",
+          "person": "test.person",
+          "style": "test.style",
+          "room": "test.room"
+        },
+        "canvas": {
+          "renderer": "3d",
+          "pack": "test.replace",
+          "person": "test.person",
+          "style": "test.style",
+          "room": "test.room",
+          "webgl": true
+        },
+        "hash": "2dd170f8df017c2a",
+        "stats": {
+          "width": 1100,
+          "height": 740,
+          "colors": 306,
+          "bright": 38377
+        }
+      },
+      "pack2d": {
+        "stored": {
+          "version": 2,
+          "renderer": "2d",
+          "person": "test.person",
+          "style": "test.style",
+          "room": "test.room"
+        },
+        "canvas": {
+          "renderer": "2d",
+          "pack": "test.replace",
+          "person": "test.person",
+          "style": "test.style",
+          "room": "test.room",
+          "webgl": false
+        },
+        "hash": "d07b89c9b2e2ad4c",
+        "stats": {
+          "width": 1100,
+          "height": 740,
+          "colors": 306,
+          "bright": 26058
+        },
+        "exitLabel": "测试出门 ↗"
+      }
     },
-    "petResult": {
-      "window": "pet",
+    "restart": {
       "restored": {
-        "person": "official.sunny",
-        "style": "official.a2",
-        "room": "official.sunset"
+        "stored": {
+          "version": 2,
+          "renderer": "2d",
+          "person": "test.person",
+          "style": "test.style",
+          "room": "test.room"
+        },
+        "installed": [
+          {
+            "id": "test.replace",
+            "name": "测试替换包 · 蓝衣人和星夜小屋",
+            "version": "1.0.0",
+            "enabled": true,
+            "installedAt": "2026-12-31T23:51:36.047046600+08:00",
+            "files": 8
+          }
+        ],
+        "cups": 1
       },
-      "saved": null,
-      "progressUnchanged": true,
-      "cups": 0,
-      "broadcast": "official.a1"
-    },
-    "roomHash": "IECAAAECBAgQIEBg3wJmv36B/x8AAP//OVjc1wAAAAZJREFUAwB2Ef1pcK4bZQAAAABJRU5ErkJggg==",
-    "petHash": "eA/M+bWj5t681blfzcivlTy3XuspAAAA///CMr5dAAAABklEQVQDAAJqqAlGKWNWAAAAAElFTkSuQmCC"
-  },
-  "second": {
-    "label": "a2",
-    "roomResult": {
-      "window": "room",
-      "restored": {
-        "person": "official.sunny",
-        "style": "official.a1",
-        "room": "official.sunset"
+      "disabled": {
+        "stored": {
+          "version": 2,
+          "renderer": "3d",
+          "person": "test.person",
+          "style": "test.style",
+          "room": "test.room"
+        },
+        "canvas": {
+          "renderer": "3d",
+          "pack": "official.home",
+          "person": "official.sunny",
+          "style": "official.a2",
+          "room": "official.sunset",
+          "webgl": true
+        },
+        "installed": [
+          {
+            "id": "test.replace",
+            "name": "测试替换包 · 蓝衣人和星夜小屋",
+            "version": "1.0.0",
+            "enabled": false,
+            "installedAt": "2026-12-31T23:51:36.047046600+08:00",
+            "files": 8
+          }
+        ]
       },
-      "saved": {
-        "person": "official.sunny",
-        "style": "official.a2",
-        "room": "official.sunset"
-      },
-      "progressUnchanged": true,
-      "cups": 1,
-      "broadcast": null
-    },
-    "petResult": {
-      "window": "pet",
-      "restored": {
-        "person": "official.sunny",
-        "style": "official.a1",
-        "room": "official.sunset"
-      },
-      "saved": null,
-      "progressUnchanged": true,
-      "cups": 1,
-      "broadcast": "official.a2"
-    },
-    "roomHash": "BAgQIECAAIEtBcQmQIAAgRsK/D8AAAD//6LbuRkAAAAGSURBVAMA2Mf9ocGhdlMAAAAASUVORK5CYII=",
-    "petHash": "d6Dkx44558apln40I14reW491m0AAAD//9w1EtwAAAAGSURBVAMAzhGPGJJjJ84AAAAASUVORK5CYII="
+      "uninstalled": {
+        "stored": {
+          "version": 2,
+          "renderer": "3d",
+          "person": "test.person",
+          "style": "test.style",
+          "room": "test.room"
+        },
+        "canvas": {
+          "renderer": "3d",
+          "pack": "official.home",
+          "person": "official.sunny",
+          "style": "official.a2",
+          "room": "official.sunset",
+          "webgl": true
+        },
+        "registry": [
+          "official.home"
+        ]
+      }
+    }
   },
   "results": [
     {
@@ -72,16 +167,60 @@
       "detail": "QA executable uses its own identifier, so the player save directory is untouched"
     },
     {
-      "name": "native-first-run",
-      "detail": "restored official.a2, saved official.a1, cups 1, progress unchanged"
+      "name": "default-3d",
+      "detail": "renderer 3d, WebGL2 true, pack official.home; 636 sampled colours; cups 1"
     },
     {
-      "name": "native-restart",
-      "detail": "restart restored official.a1 and saved official.a2, cups 1"
+      "name": "pack-import",
+      "detail": "real ZIP test.replace imported and enabled (8 files) under app data; registry test.replace > official.home; current look and progress unchanged"
     },
     {
-      "name": "native-renders",
-      "detail": "A1 and A2 produce different room and pet renders in the native build"
+      "name": "pack-invalid-isolated",
+      "detail": "rejected schema-invalid ZIP (资源包清单无法读取：missing field `people` at line…) and non-ZIP bytes; installed list, appearance, canvas and progress unchanged"
+    },
+    {
+      "name": "external-pack-3d",
+      "detail": "3D GLB person/room/furniture loaded for test.replace; scene hash d9188c4c4affeaec -> 2dd170f8df017c2a"
+    },
+    {
+      "name": "2d-optional",
+      "detail": "renderer 2d with test.replace; exit label \"测试出门 ↗\"; canvas hash differs from 3D; progress kept"
+    },
+    {
+      "name": "2d-outdoor-roundtrip",
+      "detail": "2D exit opened the 3D planet and 返回 restored the 2D pack room; progress kept"
+    },
+    {
+      "name": "restart-recovers-pack",
+      "detail": "restart restored renderer 2d + test.person + enabled test.replace from disk; cups 1"
+    },
+    {
+      "name": "switch-3d-keeps-progress",
+      "detail": "2D -> 3D with test.replace kept progress and restored the GLB scene"
+    },
+    {
+      "name": "switch-3d-exit-return",
+      "detail": "3D exit label \"测试出门\", planet opened and returned to test.replace; progress kept"
+    },
+    {
+      "name": "disable-fallback",
+      "detail": "disabled test.replace while selected: room fell back to official.home; saved selection and progress kept"
+    },
+    {
+      "name": "enable-recovers",
+      "detail": "re-enabled test.replace: saved test.person selection rendered the imported GLB scene again"
+    },
+    {
+      "name": "uninstall-fallback",
+      "detail": "uninstalled test.replace: room fell back to official.home with the stale selection and progress intact"
+    },
+    {
+      "name": "uninstall-restart-fallback",
+      "detail": "after restart the pack stays uninstalled and the stale selection resolves to official art; cups 1"
+    },
+    {
+      "name": "official-a1-a2-2d",
+      "detail": "optional 2D official A1/A2 render distinct pixels; progress kept"
     }
   ]
 }

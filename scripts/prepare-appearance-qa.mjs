@@ -1,18 +1,43 @@
 // Isolated real UI fixture. No SQLite, synchronization or player data access.
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+
 const dir = 'apps/desktop/appearance-qa'
+const packDir = 'fixtures/pokepack/test-replace'
 await mkdir(dir, { recursive: true })
+
+// The same external fixture that the Rust importer tests use. The synthetic
+// bridge below only replaces disk and ZIP handling; manifest parsing, the pack
+// registry, the renderer and the GLB/PNG decoding are the real application code.
+const manifest = JSON.parse(await readFile(join(packDir, 'manifest.json'), 'utf8'))
+const assets = {}
+for (const name of (await readdir(packDir)).sort()) {
+  if (name === 'manifest.json') continue
+  assets[name] = (await readFile(join(packDir, name))).toString('base64')
+}
+await writeFile(`${dir}/fixture-pack.ts`, `export const fixturePack = ${JSON.stringify({ manifest, assets })}\n`)
+
 await writeFile(`${dir}/index.html`, '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>外观隔离 Web 验证</title><body><div id="app"></div><script type="module" src="./fixture.ts"></script></body></html>')
+
 await writeFile(`${dir}/fixture.ts`, `
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
-import { newLife, dateKey, goal } from '@poke-life/game-core'
+import { newLife, dateKey } from '@poke-life/game-core'
 import { defaultAppearance } from '@poke-life/contracts'
-import { loadAppearance, officialPack } from '@poke-life/game-renderer'
+import { loadAppearance } from '@poke-life/game-renderer'
+import { fixturePack } from './fixture-pack'
 import '../src/pages/room/style.css'
 const callbacks = new Map()
 const events = new Map()
 let id = 0
+const PACKS_KEY = 'packs-qa-only'
+const APPEARANCE_KEY = 'appearance-qa-only'
+let nextDialogPath = 'C:/QA/test-replace.pokepack'
+const readPacks = () => {
+  try { return JSON.parse(localStorage.getItem(PACKS_KEY) || '[]') } catch { return [] }
+}
+const writePacks = (packs) => localStorage.setItem(PACKS_KEY, JSON.stringify(packs))
+const summary = (pack) => ({ id: pack.id, name: pack.name, version: pack.version, enabled: pack.enabled, installedAt: pack.installedAt, files: pack.files })
 const state = {...newLife(), name:'隔离测试',sound:false,musicVolume:0,library:{skills:[]},days:{[dateKey()]:{cups:4}},tasks:[{id:'qa-task',title:'进行中任务 · 保留',created:dateKey(),done:null}],grants:[]}
 const before = JSON.stringify(state)
 const calls = []
@@ -23,10 +48,43 @@ Object.assign(window, {__TAURI_INTERNALS__: {
   calls.push(command)
   if(command==='plugin:event|listen'){events.set(args.handler,args.event);return args.handler}
   if(command==='plugin:event|unlisten')return
+  if(command==='plugin:dialog|open')return nextDialogPath
   if(command==='snapshot')return structuredClone(state)
   if(command==='appearance_preferences') {
-    if(args.value){localStorage.setItem('appearance-qa-only',JSON.stringify(args.value));for(const [key,event] of events)if(event==='appearance-changed')callbacks.get(key)?.({payload:args.value})}
-    return JSON.parse(localStorage.getItem('appearance-qa-only')||JSON.stringify(defaultAppearance))
+    if(args.value){localStorage.setItem(APPEARANCE_KEY,JSON.stringify(args.value));for(const [key,event] of events)if(event==='appearance-changed')callbacks.get(key)?.({payload:args.value})}
+    return JSON.parse(localStorage.getItem(APPEARANCE_KEY)||JSON.stringify(defaultAppearance))
+  }
+  if(command==='packs_list')return readPacks().map(summary)
+  if(command==='pack_manifest') {
+    const pack = readPacks().find((p) => p.id === args.id)
+    if (!pack) throw Error('资源包未安装：' + args.id)
+    return structuredClone(pack.manifest)
+  }
+  if(command==='pack_asset') {
+    const pack = readPacks().find((p) => p.id === args.id)
+    const data = pack && pack.assets[args.path]
+    if (!data) throw Error('资源缺失：' + args.path)
+    return data
+  }
+  if(command==='pack_import') {
+    if (/invalid/i.test(String(args.path))) throw Error('资源包校验失败：manifest 无效')
+    const packs = readPacks().filter((p) => p.id !== fixturePack.manifest.id)
+    packs.unshift({ ...summary({ ...fixturePack.manifest, enabled: true, installedAt: '2026-01-01T00:00:00Z', files: fixturePack.manifest.files.length }), manifest: fixturePack.manifest, assets: fixturePack.assets })
+    writePacks(packs)
+    return summary(packs[0])
+  }
+  if(command==='pack_set_enabled') {
+    const packs = readPacks()
+    const pack = packs.find((p) => p.id === args.id)
+    if (!pack) throw Error('资源包未安装：' + args.id)
+    pack.enabled = !!args.enabled
+    writePacks(packs)
+    return packs.map(summary)
+  }
+  if(command==='pack_uninstall') {
+    const packs = readPacks().filter((p) => p.id !== args.id)
+    writePacks(packs)
+    return packs.map(summary)
   }
   if(command==='exercise_preferences')return false
   if(command==='exercise_consume_open')return false
@@ -35,33 +93,25 @@ Object.assign(window, {__TAURI_INTERNALS__: {
   throw Error('Isolated QA blocks '+command)
  }
 }})
-const OriginalImage = window.Image
-Object.assign(window,{appearanceQA:{calls,state:()=>JSON.stringify(state),unchanged:()=>before===JSON.stringify(state),
- failImages:()=>{window.Image=class {set src(value){queueMicrotask(()=>this.onerror?.())}}},
- restoreImages:()=>{window.Image=OriginalImage},
+Object.assign(window,{appearanceQA:{
+ calls,
+ state:()=>JSON.stringify(state),
+ unchanged:()=>before===JSON.stringify(state),
+ nextDialog:(path)=>{nextDialogPath=path},
+ selection:()=>({...appearance.value}),
+ installed:()=>readPacks().map(summary),
+ registryIds:()=>packRegistry.value.packs.map((p)=>p.id),
+ options:()=>({people:packOptions.value.people.map((p)=>p.id),styles:packOptions.value.styles.map((p)=>p.id),rooms:packOptions.value.rooms.map((r)=>r.id)}),
+ canvas:()=>{const c=document.querySelector('#room');if(!c)return null;return {renderer:c.dataset.renderer||null,pack:c.dataset.pack||null,person:c.dataset.person||null,style:c.dataset.style||null,room:c.dataset.room||null}},
+ resolved:async()=>{const loaded=await loadAppearance(appearance.value,packRegistry.value);const sprite=loaded.sprite.renderers['2d'];const room=loaded.variant.renderers['2d'];return {pack:loaded.pack.id,selection:{...loaded.selection},sprite:sprite?.file,roomFile:room?.file,layers:(room?.layers||[]).map((l)=>l.file),warning:loaded.warning}},
  saveDisabled:()=>document.querySelector('.appearance-settings .primary')?.disabled,
- saved:()=>localStorage.getItem('appearance-qa-only'),
- async verifyAll(){const results=[];for(const person of officialPack.people)for(const style of officialPack.styles)for(const room of officialPack.rooms){const loaded=await loadAppearance({version:1,person:person.id,style:style.id,room:room.id});results.push({selection:loaded.selection,warning:loaded.warning})}return results},
-}})
-const pet = new URLSearchParams(location.search).has('pet')
-const component = pet ? (await import('../src/pages/pet/Pet.vue')).default : (await import('../src/pages/room/Room.vue')).default
-if(pet)await import('../src/pages/pet/pet.css')
-createApp(component).use(createPinia()).mount('#app')
-const {useLife}=await import('../src/stores/life')
-const {appearance}=await import('../src/stores/appearance')
-window.appearanceQA.setCups=(cups)=>{useLife().state.days[dateKey()].cups=cups}
-window.appearanceQA.cups=()=>useLife().stats.cups
-window.appearanceQA.goal=()=>goal
-window.appearanceQA.gift=()=>{useLife().state.souvenir={grant:'qa-gift',rule:'first-eight/1',status:'seen',memory:{id:'qa-memory',day:dateKey()},item:{id:'qa-item',kind:'water-drop',position:'office/desk'}}}
-window.appearanceQA.hotspots=()=>Array.from(document.querySelectorAll('.pixel-spot')).filter(e=>!e.hidden).map(e=>({label:e.textContent,width:e.clientWidth,scrollWidth:e.scrollWidth,rect:e.getBoundingClientRect().toJSON()}))
-window.appearanceQA.selection=()=>({...appearance.value})
-// Resolves the live selection to the exact sprite and room files the renderer uses.
-window.appearanceQA.resolved=async()=>{const loaded=await loadAppearance(appearance.value);return {person:loaded.selection.person,style:loaded.selection.style,room:loaded.selection.room,sprite:loaded.sprite.file,roomFile:loaded.room.file}}
-// Counts painted pixels close to a colour inside a room-space region, so plant growth can be measured on the real canvas.
-window.appearanceQA.regionCount=(target,region,tolerance=0)=>{
-  const canvas=document.querySelector('canvas')
+ saved:()=>localStorage.getItem(APPEARANCE_KEY),
+ setCups:(cups)=>{useLife().state.days[dateKey()].cups=cups},
+ regionCount:(target,region,tolerance=0)=>{
+  const canvas=document.querySelector('#room')
   if(!canvas)return -1
   const ctx=canvas.getContext('2d')
+  if(!ctx)return -1
   const ratio=Math.min(devicePixelRatio,2)
   const scale=Math.min(innerWidth/480,(innerHeight-135)/270)
   const offsetX=(innerWidth-480*scale)/2, offsetY=Math.max(75,(innerHeight-270*scale)/2)
@@ -72,22 +122,17 @@ window.appearanceQA.regionCount=(target,region,tolerance=0)=>{
   const data=ctx.getImageData(x0,y0,w,h).data
   let count=0
   for(let i=0;i<data.length;i+=4){
-    if(Math.abs(data[i]-target[0])<=tolerance&&Math.abs(data[i+1]-target[1])<=tolerance&&Math.abs(data[i+2]-target[2])<=tolerance&&data[i+3]>0)count++
+    if(Math.abs(data[i]-target[0])<=tolerance&&Math.abs(data[i+1]-target[1])<=tolerance&&Math.abs(data[i+2]-target[2])<=tolerance)count++
   }
   return count
-}
-// The room canvas is a CSS-scaled element; locate the plant stem and flower in element space.
-window.appearanceQA.plantBox=()=>{
-  const canvas=document.querySelector('canvas')
-  if(!canvas)return null
-  const rect=canvas.getBoundingClientRect()
-  const ratio=Math.min(devicePixelRatio,2)
-  const scale=Math.min(innerWidth/480,(innerHeight-135)/270)
-  const offsetX=(innerWidth-480*scale)/2, offsetY=Math.max(75,(innerHeight-270*scale)/2)
-  const toCss=(x,y)=>({x:offsetX+x*scale,y:offsetY+y*scale})
-  return {rect:rect.toJSON(),ratio,scale,offsetX,offsetY,stem:toCss(343,140),flower:toCss(342,121)}
-}
+ },
+}})
+const pet = new URLSearchParams(location.search).has('pet')
+const component = pet ? (await import('../src/pages/pet/Pet.vue')).default : (await import('../src/pages/room/Room.vue')).default
+if(pet)await import('../src/pages/pet/pet.css')
+createApp(component).use(createPinia()).mount('#app')
+const {useLife}=await import('../src/stores/life')
+const {appearance}=await import('../src/stores/appearance')
+const {packRegistry,packOptions}=await import('../src/stores/packs')
 `)
 console.log('http://127.0.0.1:1420/appearance-qa/index.html (synthetic Web bridge only)')
-
-

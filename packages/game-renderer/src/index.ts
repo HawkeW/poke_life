@@ -1,6 +1,24 @@
 import * as T from 'three'
+import {
+  actionChain,
+  type Appearance,
+  type AvatarAction,
+  type PackManifest,
+} from '@poke-life/contracts'
 export * from './appearance'
+export * from './packs'
+export * from './adapter'
 export { runPixelHome, paintHome } from './pixelHome'
+import { officialRegistry } from './appearance.js'
+import { loadObjectModel, loadPersonModel, playAction, type ObjectModel, type PersonModel } from './model.js'
+import {
+  interactionFor,
+  isBuiltinAdapter,
+  type FurnitureSlotDef,
+  type PackRegistry,
+  type Room,
+} from './packs.js'
+import type { WorldAdapter } from './adapter.js'
 import { presentationOwner } from './presentation.js'
 import { pinch } from './pinch.js'
 import { furnish, dailyFlower } from './room.js'
@@ -20,10 +38,38 @@ export type Interaction =
   | 'surface'
   | 'sea'
   | 'travel'
-export function runWorld(canvas: HTMLCanvasElement, act: (kind: Interaction) => void, onReturn?: () => void) {
+export type Avatar = { person: T.Object3D; animate(t: number, mode: string, dt?: number): void }
+export type WorldOptions = {
+  registry?: PackRegistry
+  appearance?: Appearance
+}
+
+type MarkerKind = 'cat' | 'drink' | 'exit' | 'souvenir'
+type ReplacedFurniture = { slot: FurnitureSlotDef; model: ObjectModel; node?: T.Object3D }
+
+const MARKER_SPECS: { kind: MarkerKind; fallback: string; y: number; icon: string }[] = [
+  { kind: 'cat', fallback: '摸摸小橘', y: 1.55, icon: '<span>♡</span>' },
+  {
+    kind: 'drink',
+    fallback: '拿起水杯',
+    y: 0.77,
+    icon: '<svg viewBox="0 0 24 24"><path fill="#55baf1" d="M12 1C10 5 4 11 4 15a8 8 0 0 0 16 0C20 11 14 5 12 1"/><path d="M8 15q0 3 3 4" stroke="white" stroke-width="2" fill="none" stroke-linecap="round"/></svg>',
+  },
+  { kind: 'exit', fallback: '出门', y: 3.18, icon: '' },
+  { kind: 'souvenir', fallback: '查看水滴摆件', y: 0.95, icon: '✦' },
+]
+
+export function runWorld(
+  canvas: HTMLCanvasElement,
+  act: (kind: Interaction) => void,
+  onReturn?: () => void,
+  options: WorldOptions = {},
+): WorldAdapter {
+  const registry = options.registry ?? officialRegistry()
   const scene = new T.Scene()
   const camera = new T.OrthographicCamera(-6, 6, 4, -4, 0.1, 80)
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true })
+  canvas.dataset.renderer = '3d'
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
   scene.add(new T.HemisphereLight(0xfffdf8, 0xffe4df, 1.94))
@@ -44,48 +90,141 @@ export function runWorld(canvas: HTMLCanvasElement, act: (kind: Interaction) => 
     outdoor = new T.Group()
   scene.add(indoor, outdoor)
   outdoor.visible = false
-  const { cup, deskGroup, setTime, door } = furnish(indoor)
+  // The procedural 3D scene is the bundled `office-v1` / `human-v1` adapter. A
+  // pack can keep it (builtin) or replace the room, person and furniture slots
+  // with GLB models declared in the same manifest.
+  const procedural = new T.Group()
+  indoor.add(procedural)
+  const { cup, deskGroup, setTime, door } = furnish(procedural)
   setTime(new Date())
-  const flower = dailyFlower(indoor)
-  const friend = pet(indoor)
-  const avatar = human(deskGroup)
+  const flower = dailyFlower(procedural)
+  const friend = pet(procedural)
+  const seat = new T.Group()
+  seat.rotation.y = 0.46
+  indoor.add(seat)
+  const builtinHuman = human(seat)
+  const builtinAvatar: Avatar = {
+    person: builtinHuman.person,
+    animate: (t, mode) => builtinHuman.animate(t, mode),
+  }
+  let avatar: Avatar = builtinAvatar
+  let seatedHead = avatar.person.localToWorld(new T.Vector3(0, 3.73, 0))
+  let packedModel: PersonModel | undefined
+  const glbRoomRoot = new T.Group()
+  const furnitureRoot = new T.Group()
+  indoor.add(glbRoomRoot, furnitureRoot)
+  const replacedSlots = new Map<string, ReplacedFurniture>()
+  const replacedKinds = new Set<string>()
+  let currentPack: PackManifest | undefined
+  let currentRoom: Room | undefined
+  let currentRoomModel: ObjectModel | undefined
+  let appearanceRevision = 0
+  let disposed = false
   const ray = new T.Raycaster()
   const hint = document.querySelector<HTMLElement>('#speech')!
   const ownPresentation = presentationOwner()
   let action = '',
     until = 0,
     petUntil = 0
-  const markers: [HTMLButtonElement, T.Vector3][] = []
   const back = document.querySelector<HTMLElement>('#back')!
   const veil = document.querySelector<HTMLElement>('#veil')!
   let planet: ReturnType<typeof makePlanet>,
     outside = false,
     transition: { start: number; switched: boolean } | null = null
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-  const souvenir = makeSouvenir(indoor, deskGroup, friend.head, reduced)
-  function marker(label: string, obj: T.Object3D, y: number, kind: Interaction, icon: string) {
+  const souvenir = makeSouvenir(procedural, deskGroup, friend.head, reduced)
+
+  const markers: { el: HTMLButtonElement; kind: MarkerKind; y: number }[] = []
+  for (const spec of MARKER_SPECS) {
     const el = document.createElement('button')
-    el.className = 'spot ' + kind
-    el.title = label
-    el.setAttribute('aria-label', label)
-    el.innerHTML = icon
-    el.onclick = () => interact(kind)
+    el.className = 'spot ' + spec.kind
+    el.innerHTML = spec.icon
+    el.title = spec.fallback
+    el.setAttribute('aria-label', spec.fallback)
+    el.onclick = () => interact(spec.kind)
     document.querySelector<HTMLElement>('#hotspots')!.append(el)
-    markers.push([el, obj.localToWorld(new T.Vector3(0, y, 0))])
-    return el
+    markers.push({ el, kind: spec.kind, y: spec.y })
   }
-  marker('摸摸小橘', friend.cat, 1.55, 'cat', '<span>♡</span>')
-  marker(
-    '拿起水杯',
-    cup,
-    0.77,
-    'drink',
-    '<svg viewBox="0 0 24 24"><path fill="#55baf1" d="M12 1C10 5 4 11 4 15a8 8 0 0 0 16 0C20 11 14 5 12 1"/><path d="M8 15q0 3 3 4" stroke="white" stroke-width="2" fill="none" stroke-linecap="round"/></svg>',
-  )
-  marker('出门', door.frame, 3.18, 'exit', '出门 <span>↗</span>')
-  const keepsake = marker('查看水滴摆件', souvenir.drop, 0.95, 'souvenir', '✦')
-  keepsake.hidden = true
-  const seatedHead = avatar.person.localToWorld(new T.Vector3(0, 3.73, 0))
+  const markerEl = (kind: MarkerKind) => markers.find((m) => m.kind === kind)!.el
+
+  function applyPackLabels(pack: PackManifest) {
+    for (const marker of markers) {
+      const label = interactionFor(pack, marker.kind)?.label ?? MARKER_SPECS.find((s) => s.kind === marker.kind)!.fallback
+      marker.el.title = label
+      marker.el.setAttribute('aria-label', label)
+      if (marker.kind === 'exit') marker.el.textContent = label + ' ↗'
+    }
+  }
+
+  function visibleInScene(object: T.Object3D) {
+    let node: T.Object3D | null = object
+    while (node) {
+      if (!node.visible) return false
+      node = node.parent
+    }
+    return true
+  }
+
+  // An interaction can point at a replaced GLB furniture slot; otherwise the
+  // builtin procedural object is the target. This keeps pack mapping data-driven.
+  function slotForKind(kind: Interaction): FurnitureSlotDef | undefined {
+    const slotId = currentPack ? interactionFor(currentPack, kind)?.slot : undefined
+    if (!slotId) return undefined
+    return currentRoom?.furniture.find((f) => f.id === slotId) ?? currentPack?.rooms.flatMap((r) => r.furniture).find((f) => f.id === slotId)
+  }
+  function replacedForKind(kind: Interaction) {
+    const slot = slotForKind(kind)
+    return slot ? replacedSlots.get(slot.id) : undefined
+  }
+  function markerPosition(kind: MarkerKind): T.Vector3 | undefined {
+    if (kind === 'souvenir' && (!souvenir.drop.visible || souvenir.playing)) return undefined
+    const replaced = replacedForKind(kind)
+    if (replaced) {
+      const anchor = replaced.node ?? replaced.model.root
+      return anchor.getWorldPosition(new T.Vector3()).add(new T.Vector3(0, 0.55, 0))
+    }
+    const interaction = currentPack ? interactionFor(currentPack, kind) : undefined
+    const roomNode = interaction?.node ? currentRoomModel?.nodes.get(interaction.node) : undefined
+    if (roomNode) return roomNode.getWorldPosition(new T.Vector3()).add(new T.Vector3(0, 0.55, 0))
+    if (!procedural.visible) {
+      // A GLB room without a replacement for this slot places the hotspot from
+      // the pack's declared 3D furniture position when one exists.
+      const slot = slotForKind(kind)
+      const pos = slot?.renderers['3d']?.position
+      if (pos && !slot?.renderers['3d']?.builtin) return new T.Vector3(pos[0], pos[1] + 0.55, pos[2])
+      return undefined
+    }
+    const target =
+      kind === 'cat' ? friend.cat : kind === 'drink' ? cup : kind === 'exit' ? door.frame : souvenir.drop
+    if (!visibleInScene(target)) return undefined
+    const y = kind === 'exit' ? 3.18 : kind === 'cat' ? 1.55 : kind === 'drink' ? 0.77 : 0.95
+    return target.localToWorld(new T.Vector3(0, y, 0))
+  }
+  function rayTarget(kind: Interaction): T.Object3D | undefined {
+    const replaced = replacedForKind(kind)
+    if (replaced) return replaced.node ?? replaced.model.root
+    const interaction = currentPack ? interactionFor(currentPack, kind) : undefined
+    const roomNode = interaction?.node ? currentRoomModel?.nodes.get(interaction.node) : undefined
+    if (roomNode) return roomNode
+    if (!procedural.visible) return undefined
+    switch (kind) {
+      case 'souvenir':
+        return souvenir.drop.visible ? souvenir.drop : undefined
+      case 'exit':
+        return door.frame
+      case 'drink':
+        return cup.visible ? cup : undefined
+      case 'cat':
+        return friend.cat.visible ? friend.cat : undefined
+      case 'person':
+        return avatar.person
+      case 'flower':
+        return flower.pot.visible ? flower.pot : undefined
+      default:
+        return undefined
+    }
+  }
+
   let az = 0.69,
     alt = 0.51,
     zoom = 1
@@ -167,7 +306,11 @@ export function runWorld(canvas: HTMLCanvasElement, act: (kind: Interaction) => 
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     if (!outside) {
-      for (const [el, pos] of markers) pin(el, pos)
+      for (const marker of markers) {
+        const pos = markerPosition(marker.kind)
+        marker.el.hidden = !pos
+        if (pos) pin(marker.el, pos)
+      }
       pin(hint, seatedHead)
     }
   }
@@ -187,15 +330,9 @@ export function runWorld(canvas: HTMLCanvasElement, act: (kind: Interaction) => 
   function hit(e: PointerEvent, click = false): Interaction | undefined {
     ray.setFromCamera(new T.Vector2((e.clientX / width) * 2 - 1, 1 - (e.clientY / height) * 2), camera)
     if (outside) return planet.pick(ray, click)
-    for (const [obj, key] of [
-      [souvenir.drop, 'souvenir'],
-      [door.frame, 'exit'],
-      [cup, 'drink'],
-      [friend.cat, 'cat'],
-      [avatar.person, 'person'],
-      [flower.pot, 'flower'],
-    ] as const) {
-      if (obj.visible && ray.intersectObject(obj, true).length) return key
+    for (const kind of ['souvenir', 'exit', 'drink', 'cat', 'person', 'flower'] as const) {
+      const target = rayTarget(kind)
+      if (target && visibleInScene(target) && ray.intersectObject(target, true).length) return kind
     }
   }
   const gesture = pinch()
@@ -274,24 +411,140 @@ export function runWorld(canvas: HTMLCanvasElement, act: (kind: Interaction) => 
         pin(hint, pos)
       }
     } else {
-      avatar.animate(now / 1000, mode)
+      avatar.animate(now / 1000, mode, dt)
       friend.animate(now / 1000, now < petUntil || souvenir.playing)
       souvenir.animate(now)
-      keepsake.hidden = !souvenir.drop.visible || souvenir.playing
-      cup.visible = mode !== 'drink'
-      markers[0][0].classList.toggle('happy', now < petUntil)
-      markers[1][0].hidden = !cup.visible
+      if (replacedKinds.has('souvenir')) souvenir.drop.visible = false
+      cup.visible = !replacedKinds.has('cup') && mode !== 'drink'
+      markerEl('cat').classList.toggle('happy', now < petUntil)
     }
     renderer.render(scene, camera)
   }
+
+  function disposeGroup(group: T.Group) {
+    for (const child of [...group.children]) {
+      group.remove(child)
+    }
+  }
+
+  // Applies a 3D selection. Remote assets are fully loaded before anything in the
+  // scene changes, so a broken pack keeps the previous usable picture.
+  async function setAppearance(value: Appearance): Promise<string> {
+    const request = ++appearanceRevision
+    let resolved
+    try {
+      resolved = registry.resolve(value, '3d')
+    } catch (error) {
+      return error instanceof Error ? error.message : '没有可用资源包。'
+    }
+    const sprite = resolved.sprite
+    const three = sprite.renderers['3d']
+    const roomThree = resolved.variant.renderers['3d']
+    if (!three || !roomThree) return '所选资源没有 3D 资源。'
+    if (!three.file && !isBuiltinAdapter(three.builtin)) return '人物 3D 适配器不可用。'
+    if (!roomThree.file && !isBuiltinAdapter(roomThree.builtin)) return '房间 3D 适配器不可用。'
+    try {
+      let personModel: PersonModel | undefined
+      if (three.file) personModel = await loadPersonModel(await resolved.pack.asset(three.file))
+      let loadedRoom: ObjectModel | undefined
+      if (roomThree.file) loadedRoom = await loadObjectModel(await resolved.pack.asset(roomThree.file))
+      const furniture: { slot: FurnitureSlotDef; model: ObjectModel; node?: T.Object3D }[] = []
+      for (const slot of resolved.room.furniture) {
+        const furniture3d = slot.renderers['3d']
+        if (!furniture3d?.file) continue
+        const model = await loadObjectModel(await resolved.pack.asset(furniture3d.file))
+        const node = furniture3d.node ? model.nodes.get(furniture3d.node) : undefined
+        furniture.push({ slot, model, node })
+      }
+      if (disposed || request !== appearanceRevision) return resolved.warning
+      // Person
+      if (packedModel) {
+        seat.remove(packedModel.root)
+        packedModel.mixer.stopAllAction()
+        packedModel = undefined
+      }
+      if (personModel) {
+        builtinAvatar.person.visible = false
+        packedModel = personModel
+        personModel.root.position.set(-0.64, 0, -0.26)
+        seat.add(personModel.root)
+        let current = ''
+        playAction(personModel, actionChain('idle'))
+        current = 'idle'
+        avatar = {
+          person: personModel.root,
+          animate(_t: number, mode: string, dt?: number) {
+            personModel!.mixer.update(dt ?? 1 / 60)
+            if (mode && mode !== current) {
+              current = mode
+              playAction(personModel!, actionChain(mode as AvatarAction))
+            }
+          },
+        }
+        const head = personModel.nodes.get('head') ?? personModel.nodes.get('root')
+        seatedHead = head
+          ? head.getWorldPosition(new T.Vector3()).add(new T.Vector3(0, 2.2, 0))
+          : personModel.root.localToWorld(new T.Vector3(0, 2.2, 0))
+      } else {
+        builtinAvatar.person.visible = true
+        avatar = builtinAvatar
+        seatedHead = builtinAvatar.person.localToWorld(new T.Vector3(0, 3.73, 0))
+      }
+      // Room
+      disposeGroup(glbRoomRoot)
+      currentRoomModel = loadedRoom
+      if (loadedRoom) {
+        glbRoomRoot.add(loadedRoom.root)
+        procedural.visible = false
+      } else {
+        procedural.visible = true
+      }
+      // Furniture slots
+      disposeGroup(furnitureRoot)
+      replacedSlots.clear()
+      replacedKinds.clear()
+      for (const item of furniture) {
+        const placement = item.slot.renderers['3d']!
+        item.model.root.position.set(...placement.position)
+        if (placement.rotation) item.model.root.rotation.set(...placement.rotation)
+        if (placement.scale) item.model.root.scale.set(...placement.scale)
+        furnitureRoot.add(item.model.root)
+        replacedSlots.set(item.slot.id, { slot: item.slot, model: item.model, node: item.node })
+        replacedKinds.add(item.slot.kind)
+      }
+      friend.cat.visible = !replacedKinds.has('cat')
+      flower.pot.visible = !replacedKinds.has('plant')
+      if (replacedKinds.has('souvenir')) souvenir.drop.visible = false
+      deskGroup.visible = !replacedKinds.has('desk')
+      currentPack = resolved.pack.manifest
+      currentRoom = resolved.room
+      applyPackLabels(resolved.pack.manifest)
+      canvas.dataset.pack = resolved.pack.id
+      canvas.dataset.person = resolved.selection.person
+      canvas.dataset.style = resolved.selection.style
+      canvas.dataset.room = resolved.selection.room
+      project()
+      return resolved.warning
+    } catch {
+      return '模型或资源无法读取，保留上次可用的画面。'
+    }
+  }
+
   let animation = requestAnimationFrame(frame)
   return {
+    renderer: '3d' as const,
+    setAppearance,
     goOutside() { interact('exit') },
     dispose() {
+      disposed = true
+      appearanceRevision++
       cancelAnimationFrame(animation)
       window.removeEventListener('resize', resize)
       back.onclick = null
-      for (const [button] of markers) button.remove()
+      back.hidden = true
+      document.body.classList.remove('outdoors', 'travelling')
+      for (const marker of markers) marker.el.remove()
+      packedModel?.mixer.stopAllAction()
       scene.traverse((object) => {
         if (object instanceof T.Mesh) {
           object.geometry.dispose()
@@ -328,5 +581,5 @@ export function runWorld(canvas: HTMLCanvasElement, act: (kind: Interaction) => 
         hint.hidden = true
       })
     },
-  }
+  } satisfies WorldAdapter
 }

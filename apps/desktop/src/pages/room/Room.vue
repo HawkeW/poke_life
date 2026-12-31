@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, nextTick, watch } from 'vue'
+import { onMounted, onUnmounted, ref, nextTick, watch, computed } from 'vue'
 import {
   Gift,
   Droplets,
@@ -13,8 +13,9 @@ import {
   Footprints,
 } from 'lucide-vue-next'
 import { goal } from '@poke-life/game-core'
-import { runPixelHome, type Interaction } from '@poke-life/game-renderer'
+import { runPixelHome, runWorld, type Interaction, type WorldAdapter } from '@poke-life/game-renderer'
 import { appearance, connectAppearance } from '../../stores/appearance'
+import { connectPacks, packRegistry, packRevision } from '../../stores/packs'
 import { portrait, weather, cup, book } from './art'
 import { useLife } from '../../stores/life'
 import { useAudio } from './useAudio'
@@ -64,11 +65,55 @@ const dust = Array.from({ length: 28 }, () => ({
   aspectRatio: 1,
   animationDelay: -Math.random() * 7 + 's',
 }))
-let world: ReturnType<typeof runPixelHome> | undefined
+let world: WorldAdapter | undefined
+// The 3D room is the default. The pixel room is an option with the same behaviour.
+const renderer = computed(() => (appearance.value.renderer === '2d' ? '2d' : '3d'))
+let worldRenderer: '2d' | '3d' = '3d'
+let worldRequest = 0
+let initialized = false
+async function applyAppearance(active: WorldAdapter, value = appearance.value) {
+  try {
+    const warning = await active.setAppearance(value)
+    if (warning && world === active && !document.hidden) life.notify(warning)
+  } catch {
+    if (world === active) life.notify('外观资源无法读取，保留上次可用画面，请修复安装后重试。')
+  }
+}
+// A canvas keeps the context type it was created with, so switching between the
+// 3D WebGL world and the 2D canvas mounts a fresh element through Vue's key.
+const worldKey = ref(0)
+async function startWorld() {
+  if (!life.ready) return
+  const request = ++worldRequest
+  world?.dispose()
+  world = undefined
+  worldKey.value++
+  await nextTick()
+  if (request !== worldRequest) return
+  const target = canvas.value
+  if (!target) return
+  world =
+    renderer.value === '2d'
+      ? runPixelHome(target, act, packRegistry.value)
+      : runWorld(target, act, undefined, { registry: packRegistry.value })
+  worldRenderer = renderer.value
+  world.grow(life.stats.cups, goal)
+  if (life.state.souvenir) world.ownGift()
+  world.setTime(life.now)
+  const active = world
+  await applyAppearance(active)
+  if (request !== worldRequest) return
+}
+watch(packRevision, () => {
+  if (initialized) void startWorld()
+})
 watch(appearance, (value) => {
-  void world?.setAppearance(value).then((warning) => {
-    if (warning) life.notify(warning)
-  }).catch(() => life.notify('外观资源无法读取，保留上次可用画面，请修复安装后重试。'))
+  if (!initialized) return
+  if (value.renderer !== worldRenderer) {
+    void startWorld()
+    return
+  }
+  if (world) void applyAppearance(world, value)
 })
 let lifecycle: ReturnType<typeof startRoomLifecycle> | undefined
 let mounted = false
@@ -89,7 +134,8 @@ watch(
     if (!reward || reducedFeedback.value || matchMedia('(prefers-reduced-motion: reduce)').matches) return
     cancelRewardScene?.()
     sceneRewardId = reward.id
-    cancelRewardScene = world?.show('yay', '又积累了一点成长！', reward.to > reward.from ? 2000 : 1000)
+    const shown = world?.show('yay', '又积累了一点成长！', reward.to > reward.from ? 2000 : 1000)
+    cancelRewardScene = typeof shown === 'function' ? shown : undefined
   },
 )
 watch(
@@ -108,13 +154,11 @@ onMounted(async () => {
   await nextTick()
   if (!mounted) return
   try {
-    world = runPixelHome(canvas.value!, act)
+    try { await connectPacks() } catch { /* The built-in pack stays available. */ }
     try { await connectAppearance() } catch { /* Default appearance remains available. */ }
     if (!mounted) return
-    const warning = await world.setAppearance(appearance.value)
-    if (warning) life.notify(warning)
-    world.grow(life.stats.cups, goal)
-    if (life.state.souvenir) world.ownGift()
+    initialized = true
+    await startWorld()
   } catch (e) {
     console.error(e)
     dialog.value?.open('graphics')
@@ -122,6 +166,8 @@ onMounted(async () => {
 })
 onUnmounted(() => {
   mounted = false
+  initialized = false
+  worldRequest++
   lifecycle?.stop()
   world?.dispose()
   document.body.classList.remove('clean', 'outdoors', 'travelling')
@@ -166,7 +212,7 @@ function toggleUI() {
   <p v-if="error" role="alert">暂时无法读取本机存档，请重新打开小屋。原存档已保留。</p>
   <template v-if="life.ready">
     <main id="world">
-      <canvas id="room" ref="canvas" aria-label="像素小屋，点击书桌工作、沙发休息、空地散步，出门探索小星球"></canvas>
+      <canvas id="room" :key="worldKey" ref="canvas" aria-label="像素小屋，点击书桌工作、沙发休息、空地散步，出门探索小星球"></canvas>
       <div id="dust"><i v-for="(style, i) in dust" :key="i" :style="style"></i></div>
       <div id="speech" hidden></div>
       <div id="hotspots"></div>

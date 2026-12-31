@@ -1,5 +1,6 @@
 import { z } from 'zod'
 export * from './appearance'
+export * from './pack'
 import { exerciseRecordSchema } from './exercise'
 export * from './exercise'
 export const attributes = ['工作', '健康', '学识', '创造', '社交', '生活'] as const

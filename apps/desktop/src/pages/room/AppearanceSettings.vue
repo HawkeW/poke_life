@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { actions, type Appearance, type AvatarAction } from '@poke-life/contracts'
-import { officialPack, loadAppearance, paintHome, type LoadedAppearance } from '@poke-life/game-renderer'
+import { loadAppearance, paintHome, type LoadedAppearance } from '@poke-life/game-renderer'
+import { packOptions, packRegistry } from '../../stores/packs'
 import { appearance, connectAppearance, saveAppearance } from '../../stores/appearance'
 
 const draft = ref<Appearance>({ ...appearance.value })
@@ -17,7 +18,7 @@ async function preview() {
   loading.value = true
   loaded = undefined
   try {
-    const next = await loadAppearance(draft.value)
+    const next = await loadAppearance(draft.value, packRegistry.value)
     if (request !== revision || stopped) return
     loaded = next
     status.value = next.warning
@@ -54,11 +55,12 @@ onUnmounted(() => { stopped = true;revision++;cancelAnimationFrame(frame) })
     <h3>另一个自己</h3>
     <p>选一个熟悉的自己，让小屋陪你过日子。</p>
     <canvas ref="canvas" width="960" height="540" aria-label="人物、画风与房间的动态预览"></canvas>
-    <label>人物形象<select v-model="draft.person" :disabled="busy"><option v-for="p in officialPack.people" :key="p.id" :value="p.id">{{ p.name }}</option></select></label>
-    <label>美术风格<select v-model="draft.style" :disabled="busy"><option v-for="s in officialPack.styles" :key="s.id" :value="s.id">{{ s.name }}</option></select></label>
-    <label>房间主题<select v-model="draft.room" :disabled="busy"><option v-for="r in officialPack.rooms" :key="r.id" :value="r.id">{{ r.name }}</option></select></label>
+    <label>渲染器<select v-model="draft.renderer" :disabled="busy"><option value="3d">3D 小屋（默认）</option><option value="2d">2D 像素小屋</option></select></label>
+    <label>人物形象<select v-model="draft.person" :disabled="busy"><option v-for="p in packOptions.people" :key="p.id" :value="p.id">{{ p.name }}</option></select></label>
+    <label>美术风格<select v-model="draft.style" :disabled="busy"><option v-for="s in packOptions.styles" :key="s.id" :value="s.id">{{ s.name }}</option></select></label>
+    <label>房间主题<select v-model="draft.room" :disabled="busy"><option v-for="r in packOptions.rooms" :key="r.id" :value="r.id">{{ r.name }}</option></select></label>
     <label>预览动作<select v-model="action"><option v-for="a in actions" :key="a" :value="a">{{ labels[a] }}</option></select></label>
-    <p class="appearance-note">预览不会改变已保存外观。人物身份、成长和进行中的活动始终保留。</p>
+    <p class="appearance-note">预览为 2D 形象；3D 小屋与 2D 像素小屋共用同一份人物身份、资源包和存档。预览不会改变已保存外观，人物身份、成长和进行中的活动始终保留。</p>
     <div class="row"><button type="button" class="secondary" :disabled="busy" @click="cancel">恢复已保存</button><button type="button" class="primary" :disabled="busy || loading || !loaded" @click="save">{{ busy ? '保存中…' : '保存外观' }}</button></div>
     <button type="button" :disabled="busy || loading" @click="preview">重试加载预览</button>
     <p role="status">{{ loading ? '正在加载预览…' : status }}</p>

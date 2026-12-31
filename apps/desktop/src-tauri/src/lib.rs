@@ -2,6 +2,7 @@ mod appearance;
 mod backups;
 mod commands;
 mod exercise;
+mod packs;
 #[cfg(desktop)]
 mod scheduler;
 mod sync;
@@ -26,6 +27,12 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
             appearance::appearance_preferences,
+            packs::packs_list,
+            packs::pack_import,
+            packs::pack_set_enabled,
+            packs::pack_uninstall,
+            packs::pack_manifest,
+            packs::pack_asset,
             sync::sync_status,
             exercise::exercise_complete,
             exercise::exercise_begin,
@@ -59,6 +66,12 @@ pub fn run() {
         }))
         .invoke_handler(tauri::generate_handler![
             appearance::appearance_preferences,
+            packs::packs_list,
+            packs::pack_import,
+            packs::pack_set_enabled,
+            packs::pack_uninstall,
+            packs::pack_manifest,
+            packs::pack_asset,
             exercise::exercise_open,
             exercise::exercise_begin,
             exercise::exercise_legacy_saved,

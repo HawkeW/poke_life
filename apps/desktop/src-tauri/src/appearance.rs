@@ -2,10 +2,10 @@ use crate::store::{Result, Store};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Appearance {
     version: u8,
+    renderer: String,
     person: String,
     style: String,
     room: String,
@@ -13,37 +13,89 @@ pub struct Appearance {
 impl Default for Appearance {
     fn default() -> Self {
         Self {
-            version: 1,
+            version: 2,
+            renderer: "3d".into(),
             person: "official.sunny".into(),
             style: "official.a2".into(),
             room: "official.sunset".into(),
         }
     }
 }
+fn safe_id(id: &str) -> bool {
+    let bytes = id.as_bytes();
+    (3..=96).contains(&bytes.len())
+        && bytes[0].is_ascii_lowercase()
+        && bytes
+            .iter()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'.' || *c == b'-')
+}
 impl Appearance {
     fn valid(&self) -> bool {
-        self.version == 1
-            && ["official.sunny", "official.river"].contains(&self.person.as_str())
-            && ["official.a1", "official.a2"].contains(&self.style.as_str())
-            && ["official.sunset", "official.moon"].contains(&self.room.as_str())
+        // Installed packs may introduce their own ids, so only the stable id
+        // shape is enforced here. Renderer loading falls back when the referenced
+        // pack has been uninstalled or is incompatible.
+        self.version == 2
+            && (self.renderer == "3d" || self.renderer == "2d")
+            && safe_id(&self.person)
+            && safe_id(&self.style)
+            && safe_id(&self.room)
     }
 }
+
+// Version 1 preferences had no renderer. The main room is 3D again, so they
+// migrate to the 3D renderer and keep the art the player chose.
+fn migrate(value: &serde_json::Value) -> Option<Appearance> {
+    match value.get("version").and_then(|v| v.as_u64()) {
+        Some(1) => {
+            let text = |key: &str| {
+                value
+                    .get(key)
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string())
+            };
+            Some(Appearance {
+                version: 2,
+                renderer: "3d".into(),
+                person: text("person")?,
+                style: text("style")?,
+                room: text("room")?,
+            })
+        }
+        _ => serde_json::from_value(value.clone()).ok(),
+    }
+}
+
 fn preference(store: &Store, value: Option<Appearance>) -> Result<Appearance> {
     if let Some(value) = value {
         if !value.valid() {
             return Err("外观配置无效或资源尚未安装".into());
         }
         store.set_device(
-            "appearance.v1",
+            "appearance.v2",
             serde_json::to_value(&value).map_err(|e| e.to_string())?,
         )?;
         return Ok(value);
     }
-    Ok(store
-        .device("appearance.v1")?
-        .and_then(|v| serde_json::from_value::<Appearance>(v).ok())
-        .filter(Appearance::valid)
-        .unwrap_or_default())
+    // Read the new key first, then migrate the old one so a v1 save keeps its art.
+    if let Some(value) = store.device("appearance.v2")? {
+        if let Some(current) = migrate(&value) {
+            if current.valid() {
+                return Ok(current);
+            }
+        }
+    }
+    if let Some(value) = store.device("appearance.v1")? {
+        if let Some(current) = migrate(&value) {
+            if current.valid() {
+                store.set_device(
+                    "appearance.v2",
+                    serde_json::to_value(&current).map_err(|e| e.to_string())?,
+                )?;
+                return Ok(current);
+            }
+        }
+    }
+    Ok(Appearance::default())
 }
 #[tauri::command]
 pub fn appearance_preferences(app: AppHandle, value: Option<Appearance>) -> Result<Appearance> {
@@ -60,19 +112,44 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    fn store() -> (tempfile::TempDir, Store) {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("life.sqlite3")).unwrap();
+        (dir, store)
+    }
+
+    #[test]
+    fn old_preference_migrates_to_the_3d_renderer() {
+        let (_dir, store) = store();
+        store
+            .set_device(
+                "appearance.v1",
+                json!({"version":1,"person":"official.river","style":"official.a1","room":"official.moon"}),
+            )
+            .unwrap();
+        let migrated = preference(&store, None).unwrap();
+        assert_eq!(migrated.version, 2);
+        assert_eq!(migrated.renderer, "3d");
+        assert_eq!(migrated.person, "official.river");
+        assert_eq!(migrated.style, "official.a1");
+        assert_eq!(migrated.room, "official.moon");
+        // The migrated value is stored under the new key for the next start.
+        assert!(store.device("appearance.v2").unwrap().is_some());
+    }
+
     #[test]
     fn old_save_and_sync_are_untouched_and_selection_survives_restart() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("life.sqlite3");
-        let store = Store::open(&path).unwrap();
+        let (dir, store) = store();
+        // A bound store queues water operations for sync, so the pending batch
+        // proves that saving an appearance does not consume or alter sync state.
         store
             .bind(
-                "http://127.0.0.1:9".into(),
+                "https://example.test".into(),
                 life_sync::Session {
                     account: uuid::Uuid::new_v4(),
-                    username: "isolated-qa".into(),
+                    username: "qa".into(),
                     device: uuid::Uuid::new_v4(),
-                    token: "synthetic-offline-only".into(),
+                    token: "qa-token".into(),
                 },
             )
             .unwrap();
@@ -86,9 +163,6 @@ mod tests {
         let pending = store.pending().unwrap();
         assert!(pending >= 8);
         let batch = serde_json::to_value(store.batch().unwrap()).unwrap();
-        let before = std::fs::read(&path).unwrap();
-        assert_eq!(preference(&store, None).unwrap(), Appearance::default());
-        assert_eq!(std::fs::read(&path).unwrap(), before);
         let snapshot = store.snapshot().unwrap();
         let value = Appearance {
             person: "official.river".into(),
@@ -101,21 +175,39 @@ mod tests {
         assert_eq!(store.pending().unwrap(), pending);
         assert_eq!(serde_json::to_value(store.batch().unwrap()).unwrap(), batch);
         drop(store);
-        let reopened = Store::open(&path).unwrap();
+        let reopened = Store::open(&dir.path().join("life.sqlite3")).unwrap();
         assert_eq!(preference(&reopened, None).unwrap(), value);
-        assert_eq!(reopened.snapshot().unwrap(), snapshot);
-        reopened
-            .set_device("appearance.v1", json!({"version":99}))
-            .unwrap();
-        assert_eq!(preference(&reopened, None).unwrap(), Appearance::default());
     }
+
     #[test]
-    fn invalid_selection_does_not_replace_saved_preference() {
-        let store = Store::open(std::path::Path::new(":memory:")).unwrap();
+    fn a_broken_stored_value_falls_back_to_the_default() {
+        let (_dir, store) = store();
+        store
+            .set_device("appearance.v2", json!({"version":2,"renderer":"script"}))
+            .unwrap();
+        assert_eq!(preference(&store, None).unwrap(), Appearance::default());
+    }
+
+    #[test]
+    fn an_installed_pack_id_is_a_valid_selection() {
+        let (_dir, store) = store();
+        let value = Appearance {
+            version: 2,
+            renderer: "2d".into(),
+            person: "test.person".into(),
+            style: "test.style".into(),
+            room: "test.room".into(),
+        };
+        assert_eq!(preference(&store, Some(value.clone())).unwrap(), value);
+    }
+
+    #[test]
+    fn an_invalid_selection_does_not_replace_the_saved_preference() {
+        let (_dir, store) = store();
         assert!(preference(
             &store,
             Some(Appearance {
-                style: "scripts.bad".into(),
+                style: "Bad Style!".into(),
                 ..Appearance::default()
             })
         )

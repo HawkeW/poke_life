@@ -1,0 +1,74 @@
+import * as T from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { actionOfClipName, type AvatarAction } from '@poke-life/contracts'
+
+// A packed 3D asset is a GLB with named animation clips (people) and named
+// anchor nodes (people, rooms, furniture). The loader keeps all of them so the
+// pack manifest can refer to them by name.
+export type PersonModel = {
+  root: T.Group
+  mixer: T.AnimationMixer
+  clips: Map<string, T.AnimationClip>
+  nodes: Map<string, T.Object3D>
+}
+
+export type ObjectModel = {
+  root: T.Group
+  nodes: Map<string, T.Object3D>
+  animations: T.AnimationClip[]
+}
+
+export function loadGlb(url: string): Promise<{ scene: T.Group; animations: T.AnimationClip[]; nodes: Map<string, T.Object3D> }> {
+  return new Promise((resolve, reject) => {
+    new GLTFLoader().load(
+      url,
+      (gltf) => {
+        const root = new T.Group()
+        root.add(gltf.scene)
+        const nodes = new Map<string, T.Object3D>()
+        root.traverse((object) => {
+          if (object.name && !nodes.has(object.name)) nodes.set(object.name, object)
+        })
+        resolve({ scene: root, animations: gltf.animations, nodes })
+      },
+      undefined,
+      (error) => reject(error instanceof Error ? error : new Error('模型无法读取')),
+    )
+  })
+}
+
+export async function loadPersonModel(url: string): Promise<PersonModel> {
+  const loaded = await loadGlb(url)
+  const mixer = new T.AnimationMixer(loaded.scene)
+  const clips = new Map<string, T.AnimationClip>()
+  for (const clip of loaded.animations) clips.set(clip.name, clip)
+  return { root: loaded.scene, mixer, clips, nodes: loaded.nodes }
+}
+
+export async function loadObjectModel(url: string): Promise<ObjectModel> {
+  const loaded = await loadGlb(url)
+  return { root: loaded.scene, nodes: loaded.nodes, animations: loaded.animations }
+}
+
+// Picks the clip for an action along the shared fallback chain, then plays it.
+export function playAction(model: PersonModel, chain: readonly AvatarAction[]) {
+  const find = (action: AvatarAction) =>
+    model.clips.get(action) ??
+    model.clips.get(`${action}-Loop`) ??
+    [...model.clips.values()].find((clip) => actionOfClipName(clip.name) === action)
+  for (const key of chain) {
+    const clip = find(key)
+    if (!clip) continue
+    model.mixer.clipAction(clip).reset().fadeIn(0.2).play()
+    return clip.name
+  }
+  const first = model.clips.values().next().value
+  if (!first) return undefined
+  model.mixer.clipAction(first).reset().fadeIn(0.2).play()
+  return first.name
+}
+
+// Anchor nodes are declared by the pack, so a model can be placed by name.
+export function anchorNode(model: PersonModel | ObjectModel, name: string): T.Object3D | undefined {
+  return model.nodes.get(name)
+}

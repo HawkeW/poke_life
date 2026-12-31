@@ -43,57 +43,99 @@ await writeFile('.local-tools/native-qa.json', JSON.stringify({
 
 await writeFile('apps/desktop/native-qa/driver.ts', `
 import { appearancePreferences, onAppearanceChanged, readLife } from '../src/services/native'
+import { appearance, saveAppearance } from '../src/stores/appearance'
+import { connectPacks, installedPacks, packProblem, packRegistry, packRevision } from '../src/stores/packs'
+import { importPack, setPackEnabled, uninstallPack } from '../src/services/packs'
 
 const output = document.createElement('output')
 output.id = 'native-qa-result'
-output.style.cssText = 'position:fixed;left:8px;top:80px;z-index:99999;background:#fffbea;color:#503c31;padding:6px;max-width:90%;font-size:11px;white-space:pre-wrap'
+output.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden'
 document.body.append(output)
 
 const api = (window as any).__TAURI_INTERNALS__
 const pet = location.pathname.includes('pet.html')
-const restored = await appearancePreferences()
 // A progress projection that ignores wall-clock fields but keeps tasks, growth and water.
 const project = (snapshot: any) => JSON.stringify({ name: snapshot.name, tasks: snapshot.tasks, days: snapshot.days, grants: snapshot.grants, level: snapshot.level, points: snapshot.points })
 const cupsOf = (snapshot: any) => Object.values(snapshot.days ?? {}).reduce((sum: number, day: any) => sum + (day?.cups ?? 0), 0)
-
-if (!pet) {
-  // Record real progress through the native water command so the switch can be proved to keep it.
-  const now = new Date()
-  const key = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0')
-  if (cupsOf(await readLife()) === 0) await api.invoke('water', { id: crypto.randomUUID(), day: key, delta: 1, target: null })
+const canvasInfo = () => {
+  const c = document.querySelector('#room') as HTMLCanvasElement | null
+  if (!c) return null
+  let webgl = false
+  try { webgl = !!c.getContext('webgl2') } catch { webgl = false }
+  return { renderer: c.dataset.renderer ?? null, pack: c.dataset.pack ?? null, person: c.dataset.person ?? null, style: c.dataset.style ?? null, room: c.dataset.room ?? null, webgl }
 }
-const before = await readLife()
-const beforeProject = project(before)
-let saved: any = null
-if (!pet) {
-  // Save the alternate official style through the real Rust command, never a Web shortcut.
-  const desired = restored.style === 'official.a1'
-    ? { version: 1, person: 'official.sunny', style: 'official.a2', room: 'official.sunset' }
-    : { version: 1, person: 'official.sunny', style: 'official.a1', room: 'official.sunset' }
-  saved = await appearancePreferences(desired)
+let lastBroadcast: any = null
+void onAppearanceChanged((value) => { lastBroadcast = { ...value } })
+const snapshot = async () => {
+  const life = await readLife()
+  return {
+    window: pet ? 'pet' : 'room',
+    stored: await appearancePreferences(),
+    store: { ...appearance.value },
+    installed: installedPacks.value.map((p) => ({ ...p })),
+    registry: packRegistry.value.packs.map((p) => p.id),
+    problem: packProblem.value,
+    revision: packRevision.value,
+    canvas: canvasInfo(),
+    cups: cupsOf(life),
+    project: project(life),
+    broadcast: lastBroadcast,
+  }
 }
-const after = await readLife()
-const result = {
-  window: pet ? 'pet' : 'room',
-  restored: { person: restored.person, style: restored.style, room: restored.room },
-  saved: saved ? { person: saved.person, style: saved.style, room: saved.room } : null,
-  progressUnchanged: beforeProject === project(after),
-  cups: cupsOf(after),
-  broadcast: null as string | null,
+const qa = {
+  isPet: () => pet,
+  snapshot,
+  async drink() {
+    const before = project(await readLife())
+    const now = new Date()
+    const key = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0')
+    await api.invoke('water', { id: crypto.randomUUID(), day: key, delta: 1, target: null })
+    const after = await readLife()
+    return { cups: cupsOf(after), before, after: project(after) }
+  },
+  async save(value: any) {
+    const before = project(await readLife())
+    const saved = await saveAppearance(value)
+    const after = project(await readLife())
+    return { saved: { ...saved }, progressUnchanged: before === after }
+  },
+  async reconnect() {
+    await connectPacks()
+    return snapshot()
+  },
+  async importPack(path: string) {
+    try {
+      const pack = await importPack(path)
+      await connectPacks()
+      return { ok: true, pack, state: await snapshot() }
+    } catch (error) {
+      return { ok: false, error: String(error), state: await snapshot() }
+    }
+  },
+  async setEnabled(id: string, enabled: boolean) {
+    try {
+      await setPackEnabled(id, enabled)
+      await connectPacks()
+      return { ok: true, state: await snapshot() }
+    } catch (error) {
+      return { ok: false, error: String(error), state: await snapshot() }
+    }
+  },
+  async uninstall(id: string) {
+    try {
+      await uninstallPack(id)
+      await connectPacks()
+      return { ok: true, state: await snapshot() }
+    } catch (error) {
+      return { ok: false, error: String(error), state: await snapshot() }
+    }
+  },
 }
-output.textContent = JSON.stringify(result)
-;(window as any).__nativeQA = () => JSON.parse(output.textContent)
-await onAppearanceChanged((value) => {
-  result.broadcast = value.style
-  output.textContent = JSON.stringify(result)
-})
+;(window as any).__nativeQA = qa
+output.textContent = JSON.stringify({ ready: true, window: pet ? 'pet' : 'room' })
 if (pet) {
   // Open the room through the shipped command, so the native window path is the real one.
   await api.invoke('open_room')
 }
 `)
 console.log('Prepared isolated native QA. Build with .local-tools/native-qa.json; every launch reads the previous preference through real Rust IPC.')
-
-
-
-

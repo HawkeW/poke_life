@@ -1,38 +1,66 @@
 [
   {
+    "name": "default-3d",
+    "detail": "renderer 3d, WebGL2 true, 652 sampled colours in 1280x860, pack official.home"
+  },
+  {
+    "name": "switch-3d-keeps-progress",
+    "detail": "3D person official.river, style official.a1, room official.moon; life state unchanged"
+  },
+  {
+    "name": "pack-import",
+    "detail": "test.replace imported and enabled (8 files); registry test.replace > official.home; current look unchanged"
+  },
+  {
+    "name": "pack-invalid-isolated",
+    "detail": "rejected invalid.pokepack: installed list, saved appearance and canvas unchanged"
+  },
+  {
+    "name": "external-pack-3d",
+    "detail": "3D GLB person/room/furniture loaded for test.replace; scene hash 6a2e75fc5fe0ed38 -> 02d1685078a551d8; 2D sprite person.png, room room.png, layers room-front.png"
+  },
+  {
+    "name": "2d-optional",
+    "detail": "renderer 2d with test.replace; exit label \"测试出门 ↗\"; canvas hash differs from 3D"
+  },
+  {
+    "name": "2d-outdoor-roundtrip",
+    "detail": "2D exit opened the 3D planet and 返回 restored the 2D pack room"
+  },
+  {
+    "name": "switch-3d-exit-return",
+    "detail": "3D restored test.replace; exit label \"测试出门\", planet opened and returned with state intact"
+  },
+  {
+    "name": "restart-recovers-pack",
+    "detail": "reload restored renderer 3d + test.person and the enabled test.replace pack (GLB reloaded)"
+  },
+  {
+    "name": "disable-fallback",
+    "detail": "disabled test.replace while selected: canvas fell back to official.home (所选资源不可用，已使用官方默认外观。)"
+  },
+  {
+    "name": "enable-recovers",
+    "detail": "re-enabled test.replace; saved test.person selection rendered again"
+  },
+  {
+    "name": "uninstall-fallback",
+    "detail": "uninstalled test.replace: canvas fell back to official.home with warning, life state unchanged"
+  },
+  {
+    "name": "uninstall-restart-fallback",
+    "detail": "after reload the pack stays uninstalled and the stale selection still resolves to official art"
+  },
+  {
+    "name": "official-2d-option",
+    "detail": "renderer 2d with official.sunny / official.a1 / official.sunset rendered 379 sampled colours"
+  },
+  {
     "name": "plant-growth",
-    "detail": "stem 0 -> 176 px, flower 0 -> 544 px"
-  },
-  {
-    "name": "preview-cancel",
-    "detail": "cancel kept default"
-  },
-  {
-    "name": "switch-keeps-progress",
-    "detail": "life state unchanged across person, room and style switch (220 bytes)"
-  },
-  {
-    "name": "save-a1",
-    "detail": "saved style official.a1 with person official.sunny and room official.sunset"
-  },
-  {
-    "name": "restart-restores",
-    "detail": "restored official.sunny/official.a1/official.sunset"
-  },
-  {
-    "name": "image-failure-fallback",
-    "detail": "save locked while images failed (status: 默认资源也无法读取，请修复安装后重试。) and recovered on retry"
-  },
-  {
-    "name": "web-renders",
-    "detail": "captured A1 a1-sunny.png / a1-sunset.png and A2 a2-sunny.png / a2-sunset.png"
-  },
-  {
-    "name": "outdoor-roundtrip",
-    "detail": "出门 opened the 3D planet and 返回 restored the room"
+    "detail": "2D stem 40 -> 322 px, flower 0 -> 502 px"
   },
   {
     "name": "pet-room-consistency",
-    "detail": "pet and room both official.sunny/official.a2/official.sunset"
+    "detail": "pet and room both 2d/official.sunny/official.a1/official.sunset"
   }
 ]
