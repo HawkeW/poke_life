@@ -5,7 +5,9 @@ permissions are never overwritten. Does not start/stop services or touch data.
 """
 import argparse
 import base64
+from datetime import date
 import os
+import re
 from pathlib import Path
 import stat
 import subprocess
@@ -32,6 +34,19 @@ def public_key(text):
 
 def run(*args):
     subprocess.run(args, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+
+def require_locked_account(user):
+    result = subprocess.run(['passwd', '-S', user], capture_output=True, text=True,
+                            env={**os.environ, 'LC_ALL': 'C', 'LANG': 'C'})
+    if result.returncode != 0 or result.stderr:
+        raise ValueError('cannot verify locked account')
+    pattern = (re.escape(user) + r' +(L|LK) +\d{4}-\d{2}-\d{2}'
+               r' +-?\d+ +-?\d+ +-?\d+ +-?\d+(?: +(\(Password locked\.\)))?\n?')
+    match = re.fullmatch(pattern, result.stdout)
+    if not match or (match[2] and match[1] != 'LK'):
+        raise ValueError('existing account must already have locked login')
+    date.fromisoformat(result.stdout.split()[2])
 
 def existing_file(path, content, mode):
     if path.exists() or path.is_symlink():
@@ -78,9 +93,7 @@ def main():
         primary = grp.getgrgid(user.pw_gid)
         if primary.gr_name != USER or set(primary.gr_mem) - {USER} or any(account.pw_gid == user.pw_gid and account.pw_uid != user.pw_uid for account in pwd.getpwall()):
             raise ValueError('existing primary group conflict')
-        status = subprocess.run(['passwd', '-S', USER], check=True, capture_output=True, text=True).stdout.split()
-        if len(status) < 2 or status[1] != 'L':
-            raise ValueError('existing account must already have locked login')
+        require_locked_account(USER)
         if any(group.gr_name not in (USER, GROUP) for group in grp.getgrall() if USER in group.gr_mem):
             raise ValueError('existing account has other group memberships')
     else:
