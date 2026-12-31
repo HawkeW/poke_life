@@ -1,4 +1,4 @@
-# 小满日常 · 桌面版 v0.5.3
+# 小满日常 · 桌面版 v0.5.4
 
 在设置中展开「存档同步」，按[同步指南](../../docs/sync.md)连接服务。
 
@@ -86,7 +86,7 @@ rustup target add aarch64-apple-darwin x86_64-apple-darwin
 pnpm build --target universal-apple-darwin --bundles dmg
 ```
 
-[Checks](../../.github/workflows/check.yml) 在 PR/main 自动检查。[Release](../../.github/workflows/release.yml) 从 `v*` 标签或 main 手动构建 Windows x64 NSIS 与正式签名 Android 通用 APK，全部验证后统一发布。Node.js 一条命令、secrets 和限制见[发布指南](../../docs/release.md)。Windows 尚无 Authenticode 签名，macOS 可本地构建，未纳入这套双端发布；透明桌宠在 macOS 使用私有 API。
+[Checks](../../.github/workflows/check.yml) 在 PR/main 自动检查。[Release](../../.github/workflows/release.yml) 从 `v*` 标签或 main 手动构建同一 SHA 的 Windows x64 NSIS、正式签名 Android 通用 APK 和 Linux amd64 服务端镜像归档，全部验证后统一发布；生产切换继续暂停。Node.js 一条命令、secrets 和限制见[发布指南](../../docs/release.md)。Windows 尚无 Authenticode 签名，macOS 可本地构建，未纳入这套双端发布；透明桌宠在 macOS 使用私有 API。
 
 ## 更新桌宠动作
 

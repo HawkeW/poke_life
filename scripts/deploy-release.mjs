@@ -15,6 +15,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
+import { serverFile, serverTag, verifyServer, buildServer } from './release-server.mjs'
 
 export const ROOT = fileURLToPath(new URL('../', import.meta.url))
 export const ID = 'com.oncew.pokelife'
@@ -326,7 +327,12 @@ export function validateManifest(manifest, { version, platform, sourceCommit }) 
     manifest.version !== version ||
     manifest.platform !== platform ||
     manifest.commit !== sourceCommit ||
-    manifest.file !== `poke-life-${version}-${platform}.${extension}` ||
+    manifest.file !==
+      (platform === 'server'
+        ? serverFile(version, sourceCommit)
+        : `poke-life-${version}-${platform}.${extension}`) ||
+    (platform === 'server' &&
+      (manifest.imageTag !== serverTag(sourceCommit) || !/^sha256:[a-f\d]{64}$/.test(manifest.imageId))) ||
     !/^[a-f\d]{64}$/.test(manifest.sha256)
   )
     throw new Error(`Invalid ${platform} artifact manifest`)
@@ -399,7 +405,7 @@ export function verifyArtifacts(
   inspect = validateBinary,
   trustedSigner = false,
 ) {
-  const manifests = ['windows', 'android'].map((platform) => {
+  const manifests = ['windows', 'android', 'server'].map((platform) => {
     const manifest = JSON.parse(readFileSync(path.join(output, `${platform}.json`), 'utf8'))
     validateManifest(manifest, { platform, version, sourceCommit })
     const file = path.join(output, manifest.file)
@@ -409,7 +415,10 @@ export function verifyArtifacts(
     const expectedCertificate = trustedSigner ? manifest.certificateSha256 : process.env.ANDROID_CERT_SHA256
     if (platform === 'android' && trustedSigner && !/^[a-f\d]{64}$/.test(expectedCertificate ?? ''))
       throw new Error('Missing protected builder certificate evidence')
-    if (platform === 'android' || process.platform === 'win32')
+    if (platform === 'server') {
+      if (inspect === validateBinary) verifyServer(file, manifest)
+      else inspect(file, platform, version)
+    } else if (platform === 'android' || process.platform === 'win32')
       inspect(file, platform, version, expectedCertificate)
     return manifest
   })
@@ -419,7 +428,7 @@ export function verifyArtifacts(
   )
   writeFileSync(
     path.join(output, 'release-notes.md'),
-    `# 小满日常 v${version}\n\nWindows x64：下载 .exe 安装包。Android：下载正式签名通用 APK（ARM64 / x86_64）。\n\n应用标识统一为 \`${ID}\`。包名变更后系统视为新应用；旧应用数据不修改，请使用现有云同步连接进度。Android 新旧应用可并存。\n\n校验：下载 SHA256SUMS.txt，比对安装包 SHA-256。Windows 安装包尚无 Authenticode 签名，可能出现 SmartScreen 提示。\n\n源码：${sourceCommit}\n`,
+    `# 小满日常 v${version}\n\n新增只读成长月历与周报，保留原始音频。Windows x64：下载 NSIS .exe 安装包。Android：下载沿用旧正式证书的通用 APK（ARM64 / x86_64，versionCode ${versionCode(version)}）。\n\n双端应用标识统一为 \`${ID}\`。包名变化需要新安装，无自动迁移；请先在旧应用完成同步并导出备份，再在新应用连接进度。旧应用数据不修改，Android 新旧应用可并存。\n\n服务端：\`${serverFile(version, sourceCommit)}\` 是 Dockerfile.sync 构建的 Linux amd64 Docker save 归档，可用 \`podman load -i ${serverFile(version, sourceCommit)}\` 加载，镜像标签 \`${serverTag(sourceCommit)}\`。仅提供镜像；生产切换继续暂停，本流程不连接生产。\n\n校验：下载 SHA256SUMS.txt，比对三个产物 SHA-256。Windows 安装包尚无 Authenticode 签名，可能出现 SmartScreen 提示。\n\n源码：${sourceCommit}\n`,
   )
   return manifests
 }
@@ -431,6 +440,8 @@ export function publishDraft(output, version, sourceCommit, execute = run) {
     'SHA256SUMS.txt',
     'windows.json',
     'android.json',
+    serverFile(version, sourceCommit),
+    'server.json',
   ]
   // Existing release (including a failed draft) is never overwritten implicitly.
   const existing = JSON.parse(
@@ -550,7 +561,8 @@ export async function main(argv = process.argv.slice(2)) {
           identifier: ID,
           androidVersionCode: versionCode(version),
           output,
-          local: 'checks -> Windows NSIS -> signed universal APK -> verify -> checksums',
+          local:
+            'checks -> Windows NSIS -> signed universal APK -> Linux amd64 server archive -> verify -> checksums',
           publish:
             'checks -> atomic push main + tag -> Actions isolated builds -> verify -> draft -> complete assets -> publish',
           commandsRun: [],
@@ -576,6 +588,7 @@ export async function main(argv = process.argv.slice(2)) {
     checks()
     for (const platform of options.platform ? [options.platform] : ['windows', 'android'])
       build(platform, version, output)
+    if (!options.platform) buildServer(version, commit(), output)
     if (!options.platform) verifyArtifacts(output, version, commit())
     return
   }

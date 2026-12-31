@@ -2,7 +2,7 @@
   "name": "@poke-life/desktop",
   "private": true,
   "type": "module",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "scripts": {
     "android": "tauri android",
     "dev": "tauri dev",

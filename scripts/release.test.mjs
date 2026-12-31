@@ -24,6 +24,7 @@ import {
 import { configureAndroidProject } from './android-project.mjs'
 import sevenZip from '7zip-bin-full'
 import { checkSdkPackages, SDK_PACKAGES } from './android-sdk.mjs'
+import { buildServer, inspectImage, serverFile, serverTag, verifyServer } from './release-server.mjs'
 
 const version = JSON.parse(readFileSync(path.join(ROOT, 'apps/desktop/package.json'))).version
 const commit = 'a'.repeat(40)
@@ -167,8 +168,11 @@ test('certificate parsing accepts legacy and SDK 37 signer labels but rejects am
   )
 })
 function artifactSet(dir) {
-  for (const platform of ['windows', 'android']) {
-    const file = `poke-life-${version}-${platform}.${platform === 'windows' ? 'exe' : 'apk'}`
+  for (const platform of ['windows', 'android', 'server']) {
+    const file =
+      platform === 'server'
+        ? serverFile(version, commit)
+        : `poke-life-${version}-${platform}.${platform === 'windows' ? 'exe' : 'apk'}`
     writeFileSync(path.join(dir, file), platform)
     writeFileSync(
       path.join(dir, `${platform}.json`),
@@ -181,18 +185,23 @@ function artifactSet(dir) {
         file,
         sha256: createHash('sha256').update(platform).digest('hex'),
         ...(platform === 'android' ? { certificateSha256: 'c'.repeat(64) } : {}),
+        ...(platform === 'server'
+          ? { imageId: `sha256:${'d'.repeat(64)}`, imageTag: serverTag(commit) }
+          : {}),
       }),
     )
   }
 }
-test('assembly writes Chinese notes/checksums only after both artifacts verify', (t) => {
+test('assembly writes Chinese notes/checksums only after all three artifacts verify', (t) => {
   const dir = temporary(t)
   artifactSet(dir)
   const inspected = []
   verifyArtifacts(dir, version, commit, (file, platform) => inspected.push(platform))
   assert(inspected.includes('android'))
   assert.match(readFileSync(path.join(dir, 'release-notes.md'), 'utf8'), /小满日常/)
-  assert.equal(readFileSync(path.join(dir, 'SHA256SUMS.txt'), 'utf8').trim().split('\n').length, 2)
+  assert(inspected.includes('server'))
+  assert.equal(readFileSync(path.join(dir, 'SHA256SUMS.txt'), 'utf8').trim().split('\n').length, 3)
+  assert.match(readFileSync(path.join(dir, 'release-notes.md'), 'utf8'), /无自动迁移/)
 })
 test('assembly rejects checksum changes, mixed commits and missing partner artifacts', (t) => {
   const dir = temporary(t)
@@ -271,6 +280,8 @@ function mockPublisher({ existing = false, incomplete = false, uploadFailure = f
               'SHA256SUMS.txt',
               'windows.json',
               'android.json',
+              serverFile(version, commit),
+              'server.json',
             ].map((name) => ({ name, size: 100 })),
       })
     return ''
@@ -347,11 +358,12 @@ test('workflow YAML is valid, check gates both builds and publication; secrets s
   assert.equal(release.concurrency['cancel-in-progress'], false)
   assert.match(release.concurrency.group, /format\('v\{0\}'/)
   for (const platform of ['windows', 'android']) assert(release.jobs[platform].needs.includes('checks'))
-  assert.deepEqual(release.jobs.verify.needs, ['context', 'windows', 'android'])
-  assert(release.jobs.android.needs.includes('android-sdk'))
-  assert.equal(release.jobs['android-sdk'].environment, undefined)
-  assert.equal(JSON.stringify(release.jobs['android-sdk']).includes('secrets.'), false)
-  assert(release.jobs['android-sdk'].steps.some((step) => step.run === 'pnpm android:apk'))
+  assert.deepEqual(release.jobs.verify.needs, ['context', 'windows', 'android', 'server'])
+  assert.equal(release.jobs['android-sdk'], undefined)
+  assert.deepEqual(release.jobs.server.needs, ['context', 'checks'])
+  assert.equal(release.jobs.server.environment, undefined)
+  assert.equal(JSON.stringify(release.jobs.server).includes('secrets.'), false)
+  assert.equal(JSON.stringify(release).includes('server-production'), false)
   assert.deepEqual(release.jobs.publish.needs, ['context', 'verify'])
   assert.equal(JSON.stringify(release.jobs.verify).includes('secrets.'), false)
   assert.equal(release.jobs.verify.environment, undefined)
@@ -374,4 +386,83 @@ test('workflow YAML is valid, check gates both builds and publication; secrets s
         assert(!/powershell|pwsh|\.ps1/i.test(step.run ?? ''))
         assert(!step.run?.includes('${{'), 'Untrusted context must be passed via environment')
       }
+})
+test('server archive binds loaded config, Linux amd64, SHA tag and revision', () => {
+  const image = {
+    Os: 'linux',
+    Architecture: 'amd64',
+    Id: `sha256:${'d'.repeat(64)}`,
+    RepoTags: [serverTag(commit)],
+    Config: { Labels: { 'org.opencontainers.image.revision': commit } },
+  }
+  assert.equal(inspectImage(image, commit), image.Id)
+  for (const change of [
+    { Architecture: 'arm64' },
+    { Os: 'windows' },
+    { RepoTags: ['latest'] },
+    { Config: {} },
+  ])
+    assert.throws(() => inspectImage({ ...image, ...change }, commit))
+  const calls = []
+  const execute = (command, args) => {
+    calls.push([command, args])
+    if (command === 'python3') return 'd'.repeat(64)
+    if (args[0] === 'image') return JSON.stringify([image])
+    return ''
+  }
+  verifyServer('archive.tar', { commit, imageId: image.Id }, execute)
+  assert(calls.some(([cmd, args]) => cmd === 'docker' && args[0] === 'load'))
+  assert.throws(
+    () => verifyServer('archive.tar', { commit, imageId: `sha256:${'e'.repeat(64)}` }, execute),
+    /config mismatch/,
+  )
+})
+test('missing or altered server evidence prevents assembling the unified release', (t) => {
+  const dir = temporary(t)
+  artifactSet(dir)
+  const manifestFile = path.join(dir, 'server.json')
+  const manifest = JSON.parse(readFileSync(manifestFile))
+  writeFileSync(manifestFile, JSON.stringify({ ...manifest, commit: 'b'.repeat(40) }))
+  assert.throws(() => verifyArtifacts(dir, version, commit, () => {}), /manifest/)
+  writeFileSync(manifestFile, JSON.stringify(manifest))
+  writeFileSync(path.join(dir, manifest.file), 'tampered')
+  assert.throws(() => verifyArtifacts(dir, version, commit, () => {}), /checksum/)
+  rmSync(manifestFile)
+  assert.throws(() => verifyArtifacts(dir, version, commit, () => {}))
+})
+test('server builder exports the exact SHA image without deployment or signing operations', (t) => {
+  const dir = temporary(t)
+  const image = {
+    Os: 'linux',
+    Architecture: 'amd64',
+    Id: `sha256:${'d'.repeat(64)}`,
+    RepoTags: [serverTag(commit)],
+    Config: { Labels: { 'org.opencontainers.image.revision': commit } },
+  }
+  const calls = []
+  const execute = (command, args) => {
+    calls.push([command, args])
+    if (command === 'python3') return 'd'.repeat(64)
+    if (args[0] === 'image') return JSON.stringify([image])
+    if (args[0] === 'save') writeFileSync(args[2], 'test-docker-save')
+    return ''
+  }
+  buildServer(version, commit, dir, execute)
+  const build = calls.find(([, args]) => args[0] === 'build')[1]
+  assert(build.includes('linux/amd64'))
+  assert(build.includes('Dockerfile.sync'))
+  assert(build.includes(`org.opencontainers.image.revision=${commit}`))
+  assert(build.includes(serverTag(commit)))
+  validateManifest(JSON.parse(readFileSync(path.join(dir, 'server.json'))), {
+    version,
+    platform: 'server',
+    sourceCommit: commit,
+  })
+  assert(
+    calls.every(
+      ([command, args]) =>
+        command === 'python3' ||
+        (command === 'docker' && ['build', 'image', 'save', 'load'].includes(args[0])),
+    ),
+  )
 })

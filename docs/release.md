@@ -93,6 +93,27 @@ Windows 内容验证在 Windows builder 执行，发布 Linux job 通过 Actions
 Windows 尚无 Authenticode 签名，可能出现 SmartScreen 提示；macOS 保留本地构建，不在双端自动发布范围。
 本机未具备 Rust/Android 工具链时，只能验证前端、脚本和模拟发布，不能宣称已验证实际安装包或真机运行。
 
+## v0.5.4 同次发布的服务端归档
+
+单一版本入口仍是 `pnpm deploy:release --publish --version 0.5.4`，标签触发一次 Release 工作流。
+Windows x64 NSIS、正式签名 Android 通用 APK（`com.oncew.pokelife`、5004、沿用旧证书）和服务端均从该运行的同一 SHA 构建。
+删除签名前单独的 Android 调试 APK 构建；签名任务自身安装并验证 SDK，检查通过后只构建一次正式 APK。
+现有 main 手动验证入口保留用于排障，不是正常发布所需的第二次触发或额外表单。
+
+服务端 job 复用 `Dockerfile.sync` 和已有 Docker build/save 方式，在 GitHub Runner 构建 Linux amd64 镜像，
+标签为 `localhost/poke-life-sync:<完整 SHA>`，归档名为 `poke-life-0.5.4-server-<完整 SHA>.tar`。
+它没有 environment、签名秘密或生产凭据，也不依赖 Android 签名任务；所有构建均依赖完整检查。
+构建和汇总时检查归档实际 config 哈希、Linux amd64、加载后的镜像 ID、SHA 标签和 revision label。
+归档采用 Docker save 格式，可用 `podman load -i <归档>` 加载；本地完整打包也需要 Linux Docker 引擎及 Python 3。
+
+最终 Release 包含三个二进制产物、三个 JSON manifest 和统一 `SHA256SUMS.txt`，中文说明置于 Release 正文。
+草稿必须具备全部七项非空资产才公开；缺失服务端归档、校验不符或不同源码 SHA 都会拒绝。
+新增只读成长月历与周报，原始音频保留。本轮没有改变存档格式。
+双端包名变化需要新安装，无自动迁移；先在旧应用同步并导出备份，再连接新应用。
+
+本流程只发布服务端镜像，**生产切换继续暂停**，不触发 `server-production` 环境、不执行部署入口、不连接生产。
+生产升级仍须独立授权，不能把此处的归档构建视为部署批准。
+
 ## 独立服务端入口
 
 `pnpm deploy:server --dry-run` 只显示现有部署计划。
