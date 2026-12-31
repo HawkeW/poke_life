@@ -116,6 +116,16 @@ Windows x64 NSIS、正式签名 Android 通用 APK（`com.oncew.pokelife`、5004
 
 ## 独立服务端入口
 
+### 固定 v0.5.4 的手动恢复
+
+仅在修复及恢复入口独立复审、提交进入 main、原运行 Android 经用户批准且成功上传后使用现有 Release 手动入口：version=`0.5.4`、publish=`true`、recovery=`true`，其余版本不支持此恢复方式。
+恢复 job 本身继续要求 `release` 环境人工审核；未获审批不执行，也不代批原运行。
+原 `v0.5.4` 标签不动，应用源码固定 `97cadb36fba37d9cef2876eb2bf8897490057f33`，受信工具固定 `9523b1c9abe4bea18bb36f522e80369f7bc57429`。
+只复用原运行 `52906576077` 的唯一、来源与摘要通过验证的 Windows/Android artifact；Android 尚未就绪时立即拒绝，不等待、不重复构建。
+服务端从原应用目录构建，使用修复工具完成构建/汇总/草稿七附件校验及同 ID 公开；发布正文记录双 SHA 与来源。
+这是经过约束的新 main 恢复编排，不是原失败运行采用了新代码；因此保留标签不必更换应用版本，但普通 rerun 无法修复旧脚本。
+详见[故障与恢复验证](verification/v0.5.4-server-recovery.md)。它没有任意源码或产物来源输入，也不触及生产。
+
 `pnpm deploy:server --dry-run` 只显示现有部署计划。
 仅在已确认的目标 Linux 主机、以 root 并准备好 `/opt/poke-life/staging` 后，
 `pnpm deploy:server --execute-local-initial-install` 才执行既有 `deploy/poke-life/deploy.sh`。

@@ -12,6 +12,10 @@ on:
         description: '发布已有版本标签；关闭为纯验证，只构建签名、校验并保存产物，不创建 Release'
         type: boolean
         default: false
+      recovery:
+        description: '仅恢复 v0.5.4：固定原运行双端产物、应用 SHA 与已审修复工具；须同时启用 publish'
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -19,6 +23,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   context:
+    if: ${{ !inputs.recovery }}
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.context.outputs.version }}
@@ -186,5 +191,47 @@ jobs:
       - run: pnpm deploy:release --ci-publish --version "$RELEASE_VERSION"
         env:
           RELEASE_VERSION: ${{ needs.context.outputs.version }}
+          ANDROID_CERT_SHA256: ${{ secrets.ANDROID_CERT_SHA256 }}
+          GH_TOKEN: ${{ github.token }}
+  recovery:
+    if: github.event_name == 'workflow_dispatch' && inputs.recovery && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 9523b1c9abe4bea18bb36f522e80369f7bc57429
+          path: .release-tools
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 97cadb36fba37d9cef2876eb2bf8897490057f33
+          path: .release-application
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: platform-tools
+      - run: sdkmanager 'build-tools;37.0.0'
+      - run: pnpm --dir .release-tools install --frozen-lockfile
+      - run: node scripts/release-recovery.mjs
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_PUBLISH: ${{ inputs.publish }}
+          RELEASE_RECOVERY: ${{ inputs.recovery }}
           ANDROID_CERT_SHA256: ${{ secrets.ANDROID_CERT_SHA256 }}
           GH_TOKEN: ${{ github.token }}

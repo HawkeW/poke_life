@@ -6,7 +6,7 @@
   "scripts": {
     "deploy:release": "node scripts/deploy-release.mjs",
     "deploy:server": "node scripts/deploy-server.mjs",
-    "test:release": "node --test scripts/release.test.mjs",
+    "test:release": "node --test scripts/release.test.mjs scripts/release-recovery.test.mjs",
     "install:agent": "node scripts/install-agent.mjs",
     "android:init": "pnpm --filter @poke-life/desktop android init --ci --skip-targets-install",
     "android:apk": "node scripts/prepare-android.mjs && pnpm --filter @poke-life/desktop android build --apk --debug --ci --target aarch64 x86_64",
