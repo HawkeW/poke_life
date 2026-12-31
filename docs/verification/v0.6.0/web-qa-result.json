@@ -1,7 +1,7 @@
 [
   {
     "name": "default-3d",
-    "detail": "renderer 3d, WebGL2 true, 652 sampled colours in 1280x860, pack official.home"
+    "detail": "renderer 3d, WebGL2 true, 654 sampled colours in 1280x860, pack official.home"
   },
   {
     "name": "switch-3d-keeps-progress",
@@ -17,7 +17,7 @@
   },
   {
     "name": "external-pack-3d",
-    "detail": "3D GLB person/room/furniture loaded for test.replace; scene hash 6a2e75fc5fe0ed38 -> 02d1685078a551d8; 2D sprite person.png, room room.png, layers room-front.png"
+    "detail": "3D GLB person/room/furniture loaded for test.replace; scene hash 4ba2bbc2d4788736 -> 6f41bcd746ed9a16; 2D sprite person.png, room room.png, layers room-front.png"
   },
   {
     "name": "2d-optional",
@@ -53,7 +53,7 @@
   },
   {
     "name": "official-2d-option",
-    "detail": "renderer 2d with official.sunny / official.a1 / official.sunset rendered 379 sampled colours"
+    "detail": "renderer 2d with official.sunny / official.a1 / official.sunset rendered 380 sampled colours"
   },
   {
     "name": "plant-growth",
@@ -62,5 +62,9 @@
   {
     "name": "pet-room-consistency",
     "detail": "pet and room both 2d/official.sunny/official.a1/official.sunset"
+  },
+  {
+    "name": "3d-only-pack-preview-save",
+    "detail": "3D-only preview \"该包无 2D 预览，保存后将在 3D 小屋中显示。\"; save kept renderer 3d + test.person/test.style/test.room with pack test.only3d"
   }
 ]

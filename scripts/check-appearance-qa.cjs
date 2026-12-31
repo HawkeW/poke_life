@@ -329,6 +329,45 @@ async function canvasShot(page, name) {
   await pet.screenshot({ path: path.join(out, 'web-2d-pet.png') })
   record('pet-room-consistency', `pet and room both ${petSelection.renderer}/${petSelection.person}/${petSelection.style}/${petSelection.room}`)
 
+  // 13. A 3D-only pack must keep its selection in preview and save. Previously the
+  // preview resolved 2D, fell back to official.sunny and saved that instead.
+  await openSettings(room)
+  await room.evaluate(() => window.appearanceQA.nextDialog('C:/QA/only3d-3d-only.pokepack'))
+  await room.locator('.pack-settings button', { hasText: '选择文件' }).click()
+  await room.waitForFunction(() => {
+    const li = document.querySelector('.pack-settings li')
+    return document.querySelectorAll('.pack-settings li').length === 1 && (li?.textContent || '').includes('test.only3d')
+  }, null, { timeout: 15000 })
+  await room.waitForFunction(() => (document.querySelector('.pack-settings p[role=status]')?.textContent || '').includes('已导入'))
+  await selectRaw(room, '渲染器', '3d')
+  await selectRaw(room, '人物形象', 'test.person')
+  await selectRaw(room, '美术风格', 'test.style')
+  await selectRaw(room, '房间主题', 'test.room')
+  await waitPreview(room)
+  const only3dPreview = await room.evaluate(() => ({
+    status: document.querySelector('.appearance-settings p[role=status]')?.textContent || '',
+    saveDisabled: window.appearanceQA.saveDisabled(),
+  }))
+  assert.equal(only3dPreview.saveDisabled, false, '3D-only preview must stay saveable')
+  assert.ok(only3dPreview.status.includes('该包无 2D 预览'), '3D-only preview must explain the missing 2D art: ' + only3dPreview.status)
+  await room.locator('.appearance-settings canvas').scrollIntoViewIfNeeded()
+  await room.waitForTimeout(200)
+  await fullShot(room, 'web-3d-only-pack-preview.png')
+  await saveAppearance(room)
+  const only3dSaved = await room.evaluate(() => ({ selection: window.appearanceQA.selection(), saved: window.appearanceQA.saved(), unchanged: window.appearanceQA.unchanged() }))
+  assert.equal(only3dSaved.selection.renderer, '3d')
+  assert.equal(only3dSaved.selection.person, 'test.person', 'saving a 3D-only pack must keep test.person')
+  assert.equal(only3dSaved.selection.style, 'test.style')
+  assert.equal(only3dSaved.selection.room, 'test.room')
+  assert.equal(JSON.parse(only3dSaved.saved).person, 'test.person', 'persisted preference must keep test.person instead of official.sunny')
+  assert.equal(only3dSaved.unchanged, true)
+  await closeSettings(room)
+  await waitCanvas(room, { renderer: '3d', pack: 'test.only3d', person: 'test.person', style: 'test.style', room: 'test.room' })
+  const only3dShot = await canvasShot(room, 'web-3d-only-pack-canvas.png')
+  assert.ok(only3dShot.stats.colors >= 8, '3D-only pack GLB scene must render visibly: ' + JSON.stringify(only3dShot.stats))
+  await fullShot(room, 'web-3d-only-pack.png')
+  record('3d-only-pack-preview-save', `3D-only preview "${only3dPreview.status.trim()}"; save kept renderer 3d + test.person/test.style/test.room with pack test.only3d`)
+
   assert.deepEqual(errors, [], 'no page errors: ' + errors.join(' | '))
   fs.writeFileSync(path.join(out, 'web-qa-result.json'), JSON.stringify(results, null, 2))
   await browser.close()

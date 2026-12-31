@@ -15,7 +15,19 @@ for (const name of (await readdir(packDir)).sort()) {
   if (name === 'manifest.json') continue
   assets[name] = (await readFile(join(packDir, name))).toString('base64')
 }
-await writeFile(`${dir}/fixture-pack.ts`, `export const fixturePack = ${JSON.stringify({ manifest, assets })}\n`)
+// A 3D-only variant of the fixture pack exercises renderer-specific packs in
+// the settings preview: the 3D selection must survive preview and save.
+const only3dManifest = structuredClone(manifest)
+only3dManifest.id = 'test.only3d'
+only3dManifest.name = '仅 3D 测试包'
+for (const sprite of only3dManifest.sprites) delete sprite.renderers['2d']
+for (const room of only3dManifest.rooms) {
+  for (const variant of room.variants) delete variant.renderers['2d']
+  for (const item of room.furniture) delete item.renderers['2d']
+}
+only3dManifest.files = only3dManifest.files.filter((file) => file.path.endsWith('.glb'))
+const only3dAssets = Object.fromEntries(only3dManifest.files.map((file) => [file.path, assets[file.path]]))
+await writeFile(`${dir}/fixture-pack.ts`, `export const fixturePack = ${JSON.stringify({ manifest, assets })}\nexport const only3dPack = ${JSON.stringify({ manifest: only3dManifest, assets: only3dAssets })}\n`)
 
 await writeFile(`${dir}/index.html`, '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>外观隔离 Web 验证</title><body><div id="app"></div><script type="module" src="./fixture.ts"></script></body></html>')
 
@@ -25,7 +37,7 @@ import { createPinia } from 'pinia'
 import { newLife, dateKey } from '@poke-life/game-core'
 import { defaultAppearance } from '@poke-life/contracts'
 import { loadAppearance } from '@poke-life/game-renderer'
-import { fixturePack } from './fixture-pack'
+import { fixturePack, only3dPack } from './fixture-pack'
 import '../src/pages/room/style.css'
 const callbacks = new Map()
 const events = new Map()
@@ -68,8 +80,9 @@ Object.assign(window, {__TAURI_INTERNALS__: {
   }
   if(command==='pack_import') {
     if (/invalid/i.test(String(args.path))) throw Error('资源包校验失败：manifest 无效')
-    const packs = readPacks().filter((p) => p.id !== fixturePack.manifest.id)
-    packs.unshift({ ...summary({ ...fixturePack.manifest, enabled: true, installedAt: '2026-01-01T00:00:00Z', files: fixturePack.manifest.files.length }), manifest: fixturePack.manifest, assets: fixturePack.assets })
+    const chosen = /3d-only|only3d/i.test(String(args.path)) ? only3dPack : fixturePack
+    const packs = readPacks().filter((p) => p.id !== chosen.manifest.id)
+    packs.unshift({ ...summary({ ...chosen.manifest, enabled: true, installedAt: '2026-01-01T00:00:00Z', files: chosen.manifest.files.length }), manifest: chosen.manifest, assets: chosen.assets })
     writePacks(packs)
     return summary(packs[0])
   }

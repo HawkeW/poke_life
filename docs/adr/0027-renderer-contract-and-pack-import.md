@@ -13,13 +13,14 @@ v0.6.0 的目标恢复为：主房间默认使用 3D `runWorld` 工位，2D 像�
 
 - `packages/game-renderer/src/adapter.ts` 定义 `WorldAdapter`（`setAppearance / show / grow / ownGift / deliver / reset / setTime / goOutside / dispose`）；3D `runWorld` 与 2D `runPixelHome` 均实现该接口，`Room.vue` 只通过它调用行为，不按渲染器复制交互逻辑。2D 出门复用同一 3D 小星球 `runWorld` 与 `makePlanet`。
 - `packs.ts` 的 `buildRegistry` / `resolve` 是唯一资源解析入口：已启用导入包优先于官方包，按人物、画风、房间、体型与 renderer 匹配；失败回退官方默认并返回警告；官方 `manifest.json` 与内置常量走同一 schema 与 loader。3D GLB 通过 `model.ts` 加载并保留命名 clip/节点，按共用回退链选动作。
+- 设置页预览与保存共用按草稿 renderer 解析的 `loadPreview`：3D 选择按 3D payload 解析；无 2D 图时明确提示「该包无 2D 预览」并保留选择，保存写回同一解析结果，避免渲染器专属包被静默替换为官方默认。
 - 程序化 3D 场景保留为内置适配器，但必须有清晰 pack 边界：清单显式写 `builtin`，GLB 资源改写 `file`，两者不可混用；GLB 房间不会自动保留被替换的 builtin 家具。
 
 ## 本地 `.pokepack` 导入边界（Rust）
 
 - ZIP 解析、清单语义校验与文件字节校验全部在 Rust（`packs.rs`）完成，不把未信任的 ZIP 交给前端或脚本；前端仅通过 `native.ts`/`services/packs.ts` 的 typed invoke 读取已校验的清单与资源字节。
-- 校验覆盖 schemaVersion、稳定 ID 与保留 ID、路径穿越/绝对路径/反斜线/重复/目录/符号链接/加密条目、文件数量与大小/总解压/压缩比、MIME 与扩展名、SHA-256 与实际字节、PNG 结构与尺寸、GLB 结构与声明 clip/节点、缺失与未引用文件、动作回退（`idle` 必需）与 renderer 兼容；禁止 SVG、HTML、URL 与任何脚本入口。
-- 导入原子化：先解析校验，再写 staging 目录，后原子替换目标目录并更新设备设置中的已安装列表；失败回滚，不改变当前外观、已安装包或旧包文件。包文件持久化在应用数据目录 `packs/<id>/`，启用状态本地持久化、不进入同步与游戏事件。
+- 校验覆盖 schemaVersion、稳定 ID 与保留 ID、路径穿越/绝对路径/反斜线/重复/目录/符号链接/加密条目、文件数量与大小/总解压/压缩比、MIME 与扩展名、SHA-256 与实际字节、PNG 结构与尺寸、GLB 结构（必须同时包含 JSON 与 BIN 块，拒绝仅 JSON 模型）与声明 clip/节点、缺失与未引用文件、动作回退（`idle` 必需）与 renderer 兼容；禁止 SVG、HTML、URL 与任何脚本入口。
+- 导入原子化：先解析校验，再写 staging 目录，后原子替换目标目录并更新设备设置中的已安装列表；失败回滚，不改变当前外观、已安装包或旧包文件。已安装列表在设备设置中损坏时记录警告，从 `packs/<id>/manifest.json` 恢复后写回，不静默清空。包文件持久化在应用数据目录 `packs/<id>/`，启用状态本地持久化、不进入同步与游戏事件。
 - 卸载删除目录并移除列表；已保存选择若仍指向缺失包，加载器按统一回退链显示官方默认，保留选择以便重新启用/重装后恢复。
 
 ## 后果与限制

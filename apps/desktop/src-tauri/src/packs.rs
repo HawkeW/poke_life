@@ -531,7 +531,7 @@ fn validate_png(bytes: &[u8]) -> Result<(u32, u32)> {
     Ok((width, height))
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct GlbInfo {
     animations: HashSet<String>,
     nodes: HashSet<String>,
@@ -567,6 +567,9 @@ fn validate_glb(bytes: &[u8]) -> Result<GlbInfo> {
     }
     if at != bytes.len() {
         return Err("GLB 结构不完整".into());
+    }
+    if !bin_ok {
+        return Err("GLB 缺少 BIN 块".into());
     }
     let json = json.ok_or("GLB 缺少 JSON 块")?;
     let value: serde_json::Value =
@@ -1398,12 +1401,69 @@ fn packs_dir(app_data: &Path) -> PathBuf {
     app_data.join("packs")
 }
 
-fn read_installed(store: &Store) -> Result<Vec<InstalledPack>> {
+fn recover_installed(app_data: &Path) -> Vec<InstalledPack> {
+    let dir = packs_dir(app_data);
+    let Ok(entries) = fs::read_dir(&dir) else {
+        return Vec::new();
+    };
+    let mut packs = Vec::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(id) = name.to_str() else { continue };
+        if !safe_id(id) || id == RESERVED_ID {
+            continue;
+        }
+        let path = entry.path().join("manifest.json");
+        let Ok(bytes) = fs::read(&path) else {
+            eprintln!("警告：已安装资源包 {id} 缺少清单，无法恢复。");
+            continue;
+        };
+        if bytes.len() as u64 > MAX_MANIFEST_BYTES {
+            eprintln!("警告：已安装资源包 {id} 清单过大，无法恢复。");
+            continue;
+        }
+        match serde_json::from_slice::<Manifest>(&bytes) {
+            Ok(manifest) if manifest.id == id => {
+                // Directory mtime keeps recovery deterministic across repeated runs.
+                let installed_at = entry
+                    .metadata()
+                    .ok()
+                    .and_then(|metadata| metadata.modified().ok())
+                    .map(|time| chrono::DateTime::<chrono::Utc>::from(time).to_rfc3339())
+                    .unwrap_or_else(|| chrono::Local::now().to_rfc3339());
+                packs.push(InstalledPack {
+                    id: manifest.id,
+                    name: manifest.name,
+                    version: manifest.version,
+                    enabled: true,
+                    installed_at,
+                    files: manifest.files.len(),
+                });
+            }
+            Ok(_) => eprintln!("警告：资源包目录 {id} 的清单标识不符，已跳过恢复。"),
+            Err(error) => {
+                eprintln!("警告：已安装资源包 {id} 清单无法解析（{error}），已跳过恢复。")
+            }
+        }
+    }
+    packs.sort_by(|a, b| a.id.cmp(&b.id));
+    packs
+}
+
+fn read_installed(app_data: &Path, store: &Store) -> Result<Vec<InstalledPack>> {
     let value = store.device(PACKS_KEY)?;
-    Ok(match value {
-        Some(value) => serde_json::from_value(value).unwrap_or_default(),
-        None => Vec::new(),
-    })
+    let Some(value) = value else {
+        return Ok(Vec::new());
+    };
+    match serde_json::from_value::<Vec<InstalledPack>>(value) {
+        Ok(packs) => Ok(packs),
+        Err(error) => {
+            eprintln!("警告：已安装资源包列表损坏（{error}），正在从资源包目录恢复。");
+            let recovered = recover_installed(app_data);
+            write_installed(store, &recovered)?;
+            Ok(recovered)
+        }
+    }
 }
 
 fn write_installed(store: &Store, packs: &[InstalledPack]) -> Result<()> {
@@ -1452,7 +1512,7 @@ pub fn import_pack(app_data: &Path, store: &Store, source: &Path) -> Result<Inst
             installed_at: chrono::Local::now().to_rfc3339(),
             files: files.len(),
         };
-        let mut installed = read_installed(store)?;
+        let mut installed = read_installed(app_data, store)?;
         installed.retain(|p| p.id != pack.id);
         installed.push(pack.clone());
         write_installed(store, &installed)?;
@@ -1487,14 +1547,19 @@ pub fn uninstall_pack(app_data: &Path, store: &Store, id: &str) -> Result<Vec<In
     if dir.exists() {
         fs::remove_dir_all(&dir).map_err(|e| format!("无法删除资源包：{e}"))?;
     }
-    let mut installed = read_installed(store)?;
+    let mut installed = read_installed(app_data, store)?;
     installed.retain(|p| p.id != id);
     write_installed(store, &installed)?;
     Ok(installed)
 }
 
-pub fn set_pack_enabled(store: &Store, id: &str, enabled: bool) -> Result<Vec<InstalledPack>> {
-    let mut installed = read_installed(store)?;
+pub fn set_pack_enabled(
+    app_data: &Path,
+    store: &Store,
+    id: &str,
+    enabled: bool,
+) -> Result<Vec<InstalledPack>> {
+    let mut installed = read_installed(app_data, store)?;
     let mut found = false;
     for pack in installed.iter_mut() {
         if pack.id == id {
@@ -1509,15 +1574,15 @@ pub fn set_pack_enabled(store: &Store, id: &str, enabled: bool) -> Result<Vec<In
     Ok(installed)
 }
 
-pub fn installed_packs(store: &Store) -> Result<Vec<InstalledPack>> {
-    read_installed(store)
+pub fn installed_packs(app_data: &Path, store: &Store) -> Result<Vec<InstalledPack>> {
+    read_installed(app_data, store)
 }
 
 fn installed_manifest(app_data: &Path, store: &Store, id: &str) -> Result<Manifest> {
     if !safe_id(id) {
         return Err("资源包标识不合法".into());
     }
-    let installed = read_installed(store)?;
+    let installed = read_installed(app_data, store)?;
     if !installed.iter().any(|p| p.id == id) {
         return Err("资源包不存在".into());
     }
@@ -1561,7 +1626,8 @@ pub fn read_pack_asset(app_data: &Path, store: &Store, id: &str, path: &str) -> 
 // so an import can never write outside the application directory.
 #[tauri::command]
 pub fn packs_list(app: AppHandle) -> Result<Vec<InstalledPack>> {
-    installed_packs(&app.state::<Store>())
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    installed_packs(&dir, &app.state::<Store>())
 }
 
 #[tauri::command]
@@ -1572,7 +1638,8 @@ pub fn pack_import(app: AppHandle, path: String) -> Result<InstalledPack> {
 
 #[tauri::command]
 pub fn pack_set_enabled(app: AppHandle, id: String, enabled: bool) -> Result<Vec<InstalledPack>> {
-    set_pack_enabled(&app.state::<Store>(), &id, enabled)
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    set_pack_enabled(&dir, &app.state::<Store>(), &id, enabled)
 }
 
 #[tauri::command]
@@ -1635,7 +1702,7 @@ mod tests {
         out
     }
 
-    fn glb(animations: &[&str], nodes: &[&str]) -> Vec<u8> {
+    fn glb_chunks(animations: &[&str], nodes: &[&str], with_bin: bool) -> Vec<u8> {
         let value = json!({
             "asset": {"version": "2.0"},
             "nodes": nodes.iter().map(|n| json!({"name": n})).collect::<Vec<_>>(),
@@ -1648,15 +1715,26 @@ mod tests {
         while json_bytes.len() % 4 != 0 {
             json_bytes.push(b' ');
         }
+        let bin = [0u8; 4];
         let mut out = Vec::new();
         out.extend_from_slice(b"glTF");
         out.extend_from_slice(&2u32.to_le_bytes());
-        let total = 12 + 8 + json_bytes.len() as u32;
+        let total =
+            12 + 8 + json_bytes.len() as u32 + if with_bin { 8 + bin.len() as u32 } else { 0 };
         out.extend_from_slice(&total.to_le_bytes());
         out.extend_from_slice(&(json_bytes.len() as u32).to_le_bytes());
         out.extend_from_slice(&0x4e4f_534au32.to_le_bytes());
         out.extend_from_slice(&json_bytes);
+        if with_bin {
+            out.extend_from_slice(&(bin.len() as u32).to_le_bytes());
+            out.extend_from_slice(&0x004e_4942u32.to_le_bytes());
+            out.extend_from_slice(&bin);
+        }
         out
+    }
+
+    fn glb(animations: &[&str], nodes: &[&str]) -> Vec<u8> {
+        glb_chunks(animations, nodes, true)
     }
 
     fn base_manifest() -> Value {
@@ -1840,7 +1918,7 @@ mod tests {
         assert!(pack.enabled);
         assert_eq!(pack.files, 5);
         assert!(app_data.join("packs/test.replace/manifest.json").exists());
-        assert_eq!(installed_packs(&store).unwrap().len(), 1);
+        assert_eq!(installed_packs(&app_data, &store).unwrap().len(), 1);
         let manifest = read_pack_manifest(&app_data, &store, "test.replace").unwrap();
         assert_eq!(manifest["id"], "test.replace");
         let encoded = read_pack_asset(&app_data, &store, "test.replace", "person.png").unwrap();
@@ -1851,11 +1929,11 @@ mod tests {
         assert!(read_pack_asset(&app_data, &store, "test.replace", "../escape.png").is_err());
         assert!(read_pack_asset(&app_data, &store, "test.replace", "room.glb").is_ok());
         // Disable, then restart: the installed list is persisted in the store.
-        let disabled = set_pack_enabled(&store, "test.replace", false).unwrap();
+        let disabled = set_pack_enabled(&app_data, &store, "test.replace", false).unwrap();
         assert!(!disabled[0].enabled);
         drop(store);
         let reopened = Store::open(&dir.path().join("life.sqlite3")).unwrap();
-        assert_eq!(installed_packs(&reopened).unwrap(), disabled);
+        assert_eq!(installed_packs(&app_data, &reopened).unwrap(), disabled);
         let remaining = uninstall_pack(&app_data, &reopened, "test.replace").unwrap();
         assert!(remaining.is_empty());
         assert!(!app_data.join("packs/test.replace").exists());
@@ -1884,7 +1962,7 @@ mod tests {
         let app_data = dir.path().join("app");
         let valid = write_archive(dir.path(), "valid.pokepack", &valid_archive());
         import_pack(&app_data, &store, &valid).unwrap();
-        let installed = installed_packs(&store).unwrap();
+        let installed = installed_packs(&app_data, &store).unwrap();
         let installed_manifest =
             fs::read(app_data.join("packs/test.replace/manifest.json")).unwrap();
 
@@ -1895,7 +1973,7 @@ mod tests {
                 "{name} must be rejected"
             );
             assert_eq!(
-                installed_packs(&store).unwrap(),
+                installed_packs(&app_data, &store).unwrap(),
                 installed,
                 "{name} list changed"
             );
@@ -1976,7 +2054,7 @@ mod tests {
                 import_pack(&app_data, &store, &source).is_err(),
                 "{name} must be rejected"
             );
-            assert!(installed_packs(&store).unwrap().is_empty());
+            assert!(installed_packs(&app_data, &store).unwrap().is_empty());
         };
         reject("plain.pokepack", b"hello".to_vec());
         // Unix symlink entry.
@@ -2021,5 +2099,49 @@ mod tests {
             .unwrap()
             .animations
             .contains("idle"));
+    }
+
+    #[test]
+    fn glb_without_bin_chunk_is_rejected() {
+        let json_only = glb_chunks(&["idle"], &["root"], false);
+        let error = validate_glb(&json_only).unwrap_err();
+        assert!(error.contains("BIN"), "unexpected error: {error}");
+
+        // The archive importer rejects the same JSON-only model end to end.
+        let (mut manifest, mut assets) = with_files(base_manifest());
+        assets[2].1 = json_only.clone();
+        manifest["files"][2]["sha256"] = json!(sha256_hex(&json_only));
+        manifest["files"][2]["bytes"] = json!(json_only.len());
+        let (dir, store) = store();
+        let app_data = dir.path().join("app");
+        let source = write_archive(dir.path(), "json-only.pokepack", &zip(&manifest, &assets));
+        assert!(import_pack(&app_data, &store, &source).is_err());
+        assert!(installed_packs(&app_data, &store).unwrap().is_empty());
+    }
+
+    #[test]
+    fn corrupt_installed_list_is_recovered_from_pack_directories() {
+        let (dir, store) = store();
+        let app_data = dir.path().join("app");
+        let source = write_archive(dir.path(), "valid.pokepack", &valid_archive());
+        let imported = import_pack(&app_data, &store, &source).unwrap();
+        // A schema-broken value used to be swallowed by unwrap_or_default(),
+        // silently hiding every installed pack.
+        store
+            .set_device(PACKS_KEY, json!({"broken": true}))
+            .unwrap();
+        let recovered = installed_packs(&app_data, &store).unwrap();
+        assert_eq!(recovered.len(), 1);
+        assert_eq!(recovered[0].id, imported.id);
+        assert_eq!(recovered[0].name, imported.name);
+        assert_eq!(recovered[0].version, imported.version);
+        assert_eq!(recovered[0].files, imported.files);
+        assert!(recovered[0].enabled);
+        assert!(app_data.join("packs/test.replace/manifest.json").exists());
+        // The recovered list is written back, so the next read is stable.
+        assert_eq!(installed_packs(&app_data, &store).unwrap(), recovered);
+        // A malformed entry array is recovered the same way.
+        store.set_device(PACKS_KEY, json!([{"id": 1}])).unwrap();
+        assert_eq!(installed_packs(&app_data, &store).unwrap(), recovered);
     }
 }

@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
 import { appearanceSchema, packSchema, migrateAppearance, defaultAppearance, actionChain } from '@poke-life/contracts'
-import { officialPack, resolveAppearance, actionForMode, loadAppearance, paintPerson, buildRegistry, clip2dFor, type LoadedAppearance } from './appearance'
+import { officialPack, resolveAppearance, actionForMode, loadAppearance, loadPreview, paintPerson, buildRegistry, clip2dFor, type LoadedAppearance } from './appearance'
 import { paintHome } from './pixelHome'
 
 const two = (sprite: (typeof officialPack.sprites)[number]) => sprite.renderers['2d']!
@@ -189,6 +189,22 @@ function officialImageSize(url: string): [number, number] | undefined {
   return undefined
 }
 
+function fixtureImageSize(url: string): [number, number] | undefined {
+  const path = url.replace('/fixture/', '')
+  for (const sprite of fixtureManifest.sprites as typeof officialPack.sprites) {
+    const two = sprite.renderers['2d']!
+    if (path === two.file) return [two.frame[0] * two.columns, two.frame[1] * two.rows] as [number, number]
+  }
+  for (const room of fixtureManifest.rooms as typeof officialPack.rooms)
+    for (const variant of room.variants) {
+      const two = variant.renderers['2d']!
+      if (path === two.file) return two.size as [number, number]
+      for (const layer of two.layers ?? [])
+        if (path === layer.file) return layer.size as [number, number]
+    }
+  return undefined
+}
+
 function stubImages(sizeFor: (url: string) => [number, number] | undefined) {
   class FakeImage {
     naturalWidth = 0
@@ -259,22 +275,7 @@ test('external test pack replaces person, actions, room, furniture and layers', 
   expect(listOptions(registry).people.map((p) => p.id)).toContain('test.person')
 
   // 2D loading reads the PNGs and the front layer through the same loader.
-  const sizeFor = (url: string) => {
-    const path = url.replace('/fixture/', '')
-    for (const sprite of fixtureManifest.sprites as typeof officialPack.sprites) {
-      const two = sprite.renderers['2d']!
-      if (path === two.file) return [two.frame[0] * two.columns, two.frame[1] * two.rows] as [number, number]
-    }
-    for (const room of fixtureManifest.rooms as typeof officialPack.rooms)
-      for (const variant of room.variants) {
-        const two = variant.renderers['2d']!
-        if (path === two.file) return two.size as [number, number]
-        for (const layer of two.layers ?? [])
-          if (path === layer.file) return layer.size as [number, number]
-      }
-    return undefined
-  }
-  stubImages(sizeFor)
+  stubImages(fixtureImageSize)
   try {
     const loaded = await loadAppearance(selection, registry)
     expect(loaded.pack.id).toBe('test.replace')
@@ -293,6 +294,75 @@ test('external test pack replaces person, actions, room, furniture and layers', 
   expect(fallback.pack.id).toBe('official.home')
   expect(fallback.warning).toContain('不可用')
   expect(fallback.selection).toEqual(defaultAppearance)
+})
+
+test('a 3D-only pack keeps its selected person for preview and save', async () => {
+  const manifest = structuredClone(fixtureManifest) as typeof officialPack
+  manifest.id = 'test.only3d'
+  for (const sprite of manifest.sprites) delete sprite.renderers['2d']
+  for (const room of manifest.rooms) {
+    for (const variant of room.variants) delete variant.renderers['2d']
+    for (const item of room.furniture) delete item.renderers['2d']
+  }
+  manifest.files = manifest.files.filter((file) => file.path.endsWith('.glb'))
+  expect(packSchema.safeParse(manifest).success).toBe(true)
+  const registry = buildRegistry([
+    { id: 'test.only3d', manifest, kind: 'installed', asset: (path) => `/only3d/${path}` },
+    { id: 'official.home', manifest: officialPack, kind: 'builtin' },
+  ])
+  const selection = {
+    version: 2 as const,
+    renderer: '3d' as const,
+    person: 'test.person',
+    style: 'test.style',
+    room: 'test.room',
+  }
+  // Resolving through 2D is the regression: it used to silently fall back to official.sunny.
+  expect(registry.resolve(selection, '2d').selection.person).toBe('official.sunny')
+  const preview = await loadPreview(selection, registry)
+  expect(preview.loaded).toBeUndefined()
+  expect(preview.notice).toContain('该包无 2D 预览')
+  expect(preview.warning).toBe('')
+  expect(preview.renderer).toBe('3d')
+  // Saving persists preview.selection: test.person must survive instead of official.sunny.
+  expect(preview.selection).toEqual(selection)
+  expect(preview.selection).not.toEqual(defaultAppearance)
+  expect(preview.selection.person).toBe('test.person')
+})
+
+test('a 3D selection with 2D art previews the art without changing its renderer', async () => {
+  stubImages(fixtureImageSize)
+  try {
+    const selection = {
+      version: 2 as const,
+      renderer: '3d' as const,
+      person: 'test.person',
+      style: 'test.style',
+      room: 'test.room',
+    }
+    const preview = await loadPreview(selection, fixtureRegistry())
+    expect(preview.loaded?.pack.id).toBe('test.replace')
+    expect(preview.loaded?.layers).toHaveLength(1)
+    expect(preview.notice).toBe('')
+    expect(preview.warning).toBe('')
+    expect(preview.selection).toEqual(selection)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test('a 2D preview with unreadable images falls back to the official pack', async () => {
+  stubImages((url) => (url.includes('a1-') ? undefined : officialImageSize(url)))
+  try {
+    const selection = { ...defaultAppearance, renderer: '2d' as const, style: 'official.a1' }
+    const preview = await loadPreview(selection)
+    expect(preview.loaded?.sprite.style).toBe('official.a2')
+    expect(preview.selection).toEqual({ ...defaultAppearance, renderer: '2d' })
+    expect(preview.warning).toContain('缺失或损坏')
+    expect(preview.notice).toBe('')
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
 
 function visibleMeshes(root: T.Object3D) {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { actions, type Appearance, type AvatarAction } from '@poke-life/contracts'
-import { loadAppearance, paintHome, type LoadedAppearance } from '@poke-life/game-renderer'
+import { loadPreview, paintHome, type PreviewAppearance } from '@poke-life/game-renderer'
 import { packOptions, packRegistry } from '../../stores/packs'
 import { appearance, connectAppearance, saveAppearance } from '../../stores/appearance'
 
@@ -12,24 +12,24 @@ const canvas = ref<HTMLCanvasElement>()
 const status = ref('')
 const busy = ref(false)
 const loading = ref(true)
-let loaded: LoadedAppearance | undefined, revision = 0, frame = 0, stopped = false
+let result: PreviewAppearance | undefined, revision = 0, frame = 0, stopped = false
 async function preview() {
   const request = ++revision
   loading.value = true
-  loaded = undefined
+  result = undefined
   try {
-    const next = await loadAppearance(draft.value, packRegistry.value)
+    const next = await loadPreview(draft.value, packRegistry.value)
     if (request !== revision || stopped) return
-    loaded = next
-    status.value = next.warning
-  } catch { if (request === revision) { loaded = undefined; status.value = '默认资源也无法读取，请修复安装后重试。' } }
+    result = next
+    status.value = [next.notice, next.warning].filter(Boolean).join(' ')
+  } catch { if (request === revision) { result = undefined; status.value = '默认资源也无法读取，请修复安装后重试。' } }
   finally { if (request === revision) loading.value = false }
 }
 watch(draft, preview, { deep: true })
 async function save() {
-  if (!loaded || loading.value) return
+  if (!result || loading.value) return
   busy.value = true
-  try { await saveAppearance(loaded.selection); status.value = '已保存，小屋与桌宠已切换；重启后恢复。' }
+  try { await saveAppearance(result.selection); status.value = '已保存，小屋与桌宠已切换；重启后恢复。' }
   catch { status.value = '保存失败，已保存的外观保持不变，请重试。' }
   finally { busy.value = false }
 }
@@ -44,7 +44,14 @@ onMounted(async () => {
     frame = requestAnimationFrame(draw)
     if (document.hidden || stopped) return
     const ctx = canvas.value?.getContext('2d')
-    if (ctx && loaded) { ctx.setTransform(2,0,0,2,0,0); paintHome(ctx, loaded, action.value, reduced ? 0 : now/1000) }
+    if (!ctx) return
+    if (result?.loaded) { ctx.setTransform(2,0,0,2,0,0); paintHome(ctx, result.loaded, action.value, reduced ? 0 : now/1000) }
+    else if (result) {
+      // The selection is valid but the pack only ships 3D assets: say so on the canvas.
+      ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,960,540)
+      ctx.fillStyle = '#6b5644'; ctx.font = 'bold 52px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+      ctx.fillText('该包无 2D 预览', 480, 270)
+    }
   }
   if (!stopped) frame = requestAnimationFrame(draw)
 })
@@ -60,8 +67,8 @@ onUnmounted(() => { stopped = true;revision++;cancelAnimationFrame(frame) })
     <label>美术风格<select v-model="draft.style" :disabled="busy"><option v-for="s in packOptions.styles" :key="s.id" :value="s.id">{{ s.name }}</option></select></label>
     <label>房间主题<select v-model="draft.room" :disabled="busy"><option v-for="r in packOptions.rooms" :key="r.id" :value="r.id">{{ r.name }}</option></select></label>
     <label>预览动作<select v-model="action"><option v-for="a in actions" :key="a" :value="a">{{ labels[a] }}</option></select></label>
-    <p class="appearance-note">预览为 2D 形象；3D 小屋与 2D 像素小屋共用同一份人物身份、资源包和存档。预览不会改变已保存外观，人物身份、成长和进行中的活动始终保留。</p>
-    <div class="row"><button type="button" class="secondary" :disabled="busy" @click="cancel">恢复已保存</button><button type="button" class="primary" :disabled="busy || loading || !loaded" @click="save">{{ busy ? '保存中…' : '保存外观' }}</button></div>
+    <p class="appearance-note">预览画布使用 2D 形象；仅含 3D 资源的包会明确提示「该包无 2D 预览」，保存后仍按所选 3D 资源生效。3D 小屋与 2D 像素小屋共用同一份人物身份、资源包和存档。预览不会改变已保存外观，人物身份、成长和进行中的活动始终保留。</p>
+    <div class="row"><button type="button" class="secondary" :disabled="busy" @click="cancel">恢复已保存</button><button type="button" class="primary" :disabled="busy || loading || !result" @click="save">{{ busy ? '保存中…' : '保存外观' }}</button></div>
     <button type="button" :disabled="busy || loading" @click="preview">重试加载预览</button>
     <p role="status">{{ loading ? '正在加载预览…' : status }}</p>
   </section>

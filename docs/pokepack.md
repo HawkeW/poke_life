@@ -15,6 +15,7 @@ ZIP 根目录必须包含 `manifest.json`，其余条目只能是 manifest `file
 - 导入原子化：先完整解析与校验，再写入临时 staging 目录，成功后原子替换目标目录并更新已安装列表；任一步失败都回滚，不改变当前外观、已安装包列表和旧包文件。
 - 卸载删除 `packs/<id>/` 并移除列表；若当前外观仍引用该包，渲染器回退到官方默认并给出提示，原选择保留以便重新启用后恢复。
 - 停用不删除文件，只让加载器跳过该包；启用后恢复。
+- 已安装列表损坏（无法解析为已安装记录数组）时不会静默清空：Rust 记录警告，从 `packs/<id>/manifest.json` 恢复可用包并写回设备设置（恢复项默认启用，时间戳取目录 mtime）。
 
 ## manifest 结构（schemaVersion 2）
 
@@ -49,7 +50,7 @@ renderer 专属 payload：
 4. 清单语义：`schemaVersion === 2`、保留 ID、ID 正则、数量上限、引用完整性、槽位类型、矩形/锚点范围、动作回退与 `idle`、画风/体型匹配、`builtin` 白名单、未引用/缺失/重复引用检查。
 5. 文件字节：逐文件校验大小、SHA-256，再按类型解码校验：
    - PNG：签名、块 CRC、IHDR（8 位 RGB/RGBA，≤4096）、IEND 完整、zlib 数据可解码；实际宽高必须与 manifest 声明一致。
-   - GLB：`glTF` v2 头与总长度、JSON/BIN 块 4 字节对齐、`asset.version` 2.x、声明的动画 clip 名与节点名真实存在。
+   - GLB：`glTF` v2 头与总长度、必须同时包含 JSON 与 BIN 块（拒绝仅 JSON 的 GLB）且块 4 字节对齐、`asset.version` 2.x、声明的动画 clip 名与节点名真实存在。
 6. 不改变现状：无效包导入失败时已安装列表、当前外观、已保存选择与进度均保持不变（单元测试与隔离 Web/原生 QA 均验证）。
 
 说明：读取已安装包时还会再次校验文件大小与 SHA-256；GLB/PNG 通过原生命令以 base64 传入前端并转为 blob URL，不向包暴露独立 URL 或网络访问。
@@ -59,6 +60,7 @@ renderer 专属 payload：
 - 注册表顺序：已启用的导入包（按安装顺序）在前，官方 `official.home` 在后；同名包 ID 冲突或校验失败会被跳过并记录警告，不阻塞应用启动。
 - 解析选择 `(person, style, room, renderer)`：按注册表顺序寻找同时支持该人物、画风、房间、体型与 renderer 的包；找不到则回退到官方默认外观并返回中文警告；若官方默认资源也损坏，加载器会报告错误而不是显示空白。
 - 官方包：桌面端优先 `fetch('/packs/official/manifest.json')`，失败时使用打包进代码的 `officialManifest` 常量；两者都经过同一个 `packSchema` 解析与同一 loader。
+- 设置页预览与保存：`loadPreview` 按草稿 `renderer` 解析（3D 选择用 3D payload）；仅 3D 包无法显示 2D 预览时明确提示「该包无 2D 预览」并保留选择，保存写回同一解析结果；2D 图片损坏仍回退官方默认。
 - 动画回退：2D 与 3D 共用同一回退链，行为逻辑经 `WorldAdapter`（`setAppearance / show / grow / ownGift / deliver / reset / setTime / goOutside / dispose`）调用，不按渲染器分叉。
 
 ## 官方资源现状与资产制作

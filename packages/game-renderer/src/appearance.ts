@@ -11,7 +11,10 @@ import {
   type PackRegistry,
   type PackSource,
   type ResolvedSelection,
+  type Room,
   type Room2d,
+  type RoomVariant,
+  type Sprite2d,
 } from './packs'
 import { officialManifest } from './officialManifest'
 
@@ -93,9 +96,48 @@ export type LoadedAppearance = ResolvedAppearance & {
   layers: LoadedLayer[]
 }
 
-// Loads the 2D art for a selection (used by the pixel renderer, previews and the
-// desktop pet). A broken pack falls back to the built-in one, and a broken
-// built-in pack is reported instead of showing an empty room.
+type Loaded2dArt = Pick<LoadedAppearance, 'personImage' | 'roomImage' | 'layers'>
+
+function variant2dFor(room: Room, style: string, body: string): RoomVariant | undefined {
+  return (
+    room.variants.find((v) => v.body === body && v.style === style && v.renderers['2d']) ??
+    room.variants.find((v) => v.body === body && v.renderers['2d']) ??
+    room.variants.find((v) => v.renderers['2d'])
+  )
+}
+
+async function load2dArt(
+  pack: ResolvedSelection['pack'],
+  two: Sprite2d,
+  room2d: Room2d,
+): Promise<Loaded2dArt> {
+  const [personImage, roomImage, layers] = await Promise.all([
+    image(await pack.asset(two.file), two.frame[0] * two.columns, two.frame[1] * two.rows),
+    image(await pack.asset(room2d.file), room2d.size[0], room2d.size[1]),
+    Promise.all(
+      (room2d.layers ?? []).map(async (layer) => ({
+        order: layer.order,
+        image: await image(await pack.asset(layer.file), layer.size[0], layer.size[1]),
+      })),
+    ),
+  ])
+  return { personImage, roomImage, layers }
+}
+
+export type PreviewAppearance = {
+  renderer: ResolvedSelection['renderer']
+  // Selection resolved for the draft renderer; this is what saving persists.
+  selection: Appearance
+  warning: string
+  // Explicit message when the animated 2D preview canvas is unavailable.
+  notice: string
+  // Present when the resolved pack also has usable 2D art to draw.
+  loaded?: LoadedAppearance
+}
+
+// Loads the 2D art for a selection (used by the pixel renderer and the desktop
+// pet). A broken pack falls back to the built-in one, and a broken built-in
+// pack is reported instead of showing an empty room.
 export async function loadAppearance(
   input: unknown,
   registry: PackRegistry = officialRegistry(),
@@ -105,21 +147,8 @@ export async function loadAppearance(
   async function load(value: ResolvedSelection): Promise<Loaded2d> {
     const two = value.sprite.renderers['2d']!
     const room2d: Room2d = value.variant.renderers['2d']!
-    const [personImage, roomImage, layers] = await Promise.all([
-      image(await value.pack.asset(two.file), two.frame[0] * two.columns, two.frame[1] * two.rows),
-      image(await value.pack.asset(room2d.file), room2d.size[0], room2d.size[1]),
-      Promise.all(
-        (room2d.layers ?? []).map(async (layer) => ({
-          order: layer.order,
-          image: await image(
-            await value.pack.asset(layer.file),
-            layer.size[0],
-            layer.size[1],
-          ),
-        })),
-      ),
-    ])
-    return { ...value, personImage, roomImage, layers }
+    const art = await load2dArt(value.pack, two, room2d)
+    return { ...value, ...art }
   }
   try {
     const loaded = await load(resolved)
@@ -150,6 +179,86 @@ export async function loadAppearance(
       layers: loaded.layers,
       warning: '外观图片缺失或损坏，已使用官方默认外观。',
     }
+  }
+}
+
+// Resolves a draft appearance against its own renderer and prepares the 2D
+// preview canvas. A 3D selection is resolved with the 3D payload so a 3D-only
+// pack keeps its selection; if it has no 2D art the preview says so explicitly
+// instead of silently replacing the selection with the official default. A 2D
+// selection whose images fail to decode still falls back to the official pack.
+export async function loadPreview(
+  input: unknown,
+  registry: PackRegistry = officialRegistry(),
+): Promise<PreviewAppearance> {
+  const selection = migrateAppearance(input)
+  const renderer = selection.renderer
+  const resolved = registry.resolve(selection, renderer)
+  const variant2d = variant2dFor(resolved.room, resolved.selection.style, resolved.sprite.body)
+  const two = resolved.sprite.renderers['2d']
+  const room2d = variant2d?.renderers['2d']
+  if (two && room2d) {
+    try {
+      const art = await load2dArt(resolved.pack, two, room2d)
+      return {
+        renderer,
+        selection: resolved.selection,
+        warning: resolved.warning,
+        notice: '',
+        loaded: {
+          selection: resolved.selection,
+          pack: resolved.pack,
+          sprite: resolved.sprite,
+          room: resolved.room,
+          variant: variant2d,
+          ...art,
+          warning: resolved.warning,
+        },
+      }
+    } catch {
+      if (renderer === '3d') {
+        return {
+          renderer,
+          selection: resolved.selection,
+          warning: resolved.warning,
+          notice: '该包无 2D 预览（2D 预览资源无法读取），保存后将在 3D 小屋中显示。',
+        }
+      }
+    }
+  }
+  if (renderer === '3d') {
+    return {
+      renderer,
+      selection: resolved.selection,
+      warning: resolved.warning,
+      notice: '该包无 2D 预览，保存后将在 3D 小屋中显示。',
+    }
+  }
+  const fallback = registry.resolve({ ...defaultAppearance, renderer }, '2d')
+  const fallbackVariant = variant2dFor(
+    fallback.room,
+    fallback.selection.style,
+    fallback.sprite.body,
+  )
+  const fallbackTwo = fallback.sprite.renderers['2d']
+  const fallbackRoom2d = fallbackVariant?.renderers['2d']
+  if (!fallbackTwo || !fallbackRoom2d) throw new Error('默认资源也无法读取')
+  const art = await load2dArt(fallback.pack, fallbackTwo, fallbackRoom2d)
+  const warning = '外观图片缺失或损坏，已使用官方默认外观。'
+  return {
+    renderer,
+    selection: fallback.selection,
+    warning,
+    notice: '',
+    loaded: {
+      selection: fallback.selection,
+      pack: fallback.pack,
+      sprite: fallback.sprite,
+      room: fallback.room,
+      variant: fallbackVariant!,
+      ...art,
+      warning,
+    },
   }
 }
 

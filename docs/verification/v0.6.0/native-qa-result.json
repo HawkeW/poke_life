@@ -29,7 +29,7 @@
           "name": "测试替换包 · 蓝衣人和星夜小屋",
           "version": "1.0.0",
           "enabled": true,
-          "installedAt": "2026-12-31T23:51:36.047046600+08:00",
+          "installedAt": "2027-01-01T00:31:57.938577900+08:00",
           "files": 8
         },
         "registry": [
@@ -57,12 +57,12 @@
           "room": "test.room",
           "webgl": true
         },
-        "hash": "2dd170f8df017c2a",
+        "hash": "c14d3be01fa942f2",
         "stats": {
           "width": 1100,
           "height": 740,
-          "colors": 306,
-          "bright": 38377
+          "colors": 309,
+          "bright": 38376
         }
       },
       "pack2d": {
@@ -81,12 +81,12 @@
           "room": "test.room",
           "webgl": false
         },
-        "hash": "d07b89c9b2e2ad4c",
+        "hash": "7565f2838e574ce2",
         "stats": {
           "width": 1100,
           "height": 740,
-          "colors": 306,
-          "bright": 26058
+          "colors": 305,
+          "bright": 26067
         },
         "exitLabel": "测试出门 ↗"
       }
@@ -106,7 +106,7 @@
             "name": "测试替换包 · 蓝衣人和星夜小屋",
             "version": "1.0.0",
             "enabled": true,
-            "installedAt": "2026-12-31T23:51:36.047046600+08:00",
+            "installedAt": "2027-01-01T00:31:57.938577900+08:00",
             "files": 8
           }
         ],
@@ -134,7 +134,7 @@
             "name": "测试替换包 · 蓝衣人和星夜小屋",
             "version": "1.0.0",
             "enabled": false,
-            "installedAt": "2026-12-31T23:51:36.047046600+08:00",
+            "installedAt": "2027-01-01T00:31:57.938577900+08:00",
             "files": 8
           }
         ]
@@ -180,7 +180,7 @@
     },
     {
       "name": "external-pack-3d",
-      "detail": "3D GLB person/room/furniture loaded for test.replace; scene hash d9188c4c4affeaec -> 2dd170f8df017c2a"
+      "detail": "3D GLB person/room/furniture loaded for test.replace; scene hash 0e39ddab0d7b7132 -> c14d3be01fa942f2"
     },
     {
       "name": "2d-optional",
