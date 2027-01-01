@@ -1,7 +1,7 @@
 {
-  "version": "0.5.4",
+  "version": "0.6.0",
   "desktopIdentifier": "com.oncew.pokelife",
   "androidApplicationId": "com.oncew.pokelife",
-  "androidVersionCode": 5004,
+  "androidVersionCode": 6000,
   "androidArchitectures": ["arm64-v8a", "x86_64"]
 }

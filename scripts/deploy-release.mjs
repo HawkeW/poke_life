@@ -428,7 +428,7 @@ export function verifyArtifacts(
   )
   writeFileSync(
     path.join(output, 'release-notes.md'),
-    `# 小满日常 v${version}\n\n新增只读成长月历与周报，保留原始音频。Windows x64：下载 NSIS .exe 安装包。Android：下载沿用旧正式证书的通用 APK（ARM64 / x86_64，versionCode ${versionCode(version)}）。\n\n双端应用标识统一为 \`${ID}\`。包名变化需要新安装，无自动迁移；请先在旧应用完成同步并导出备份，再在新应用连接进度。旧应用数据不修改，Android 新旧应用可并存。\n\n服务端：\`${serverFile(version, sourceCommit)}\` 是 Dockerfile.sync 构建的 Linux amd64 Docker save 归档，可用 \`podman load -i ${serverFile(version, sourceCommit)}\` 加载，镜像标签 \`${serverTag(sourceCommit)}\`。仅提供镜像；生产切换继续暂停，本流程不连接生产。\n\n校验：下载 SHA256SUMS.txt，比对三个产物 SHA-256。Windows 安装包尚无 Authenticode 签名，可能出现 SmartScreen 提示。\n\n源码：${sourceCommit}\n`,
+    `# 小满日常 v${version}\n\n默认小屋采用 3D 场景，可切换到 2D 像素风格。更新了人物、房间和家具外观。桌面端可在小屋设置的「资源包」中导入、启用和卸载本地 .pokepack 文件。\n\nWindows x64：下载 NSIS .exe 安装包。Android：下载沿用旧正式证书的通用 APK（ARM64 / x86_64，versionCode ${versionCode(version)}）。\n\n双端沿用 v0.5.4 的应用标识 \`${ID}\`。升级前建议先同步并导出备份。若旧应用使用不同包名，需另行安装并通过云同步恢复进度，本地数据不会自动迁移。\n\n服务端：\`${serverFile(version, sourceCommit)}\` 是 Dockerfile.sync 构建的 Linux amd64 Docker save 归档，可用 \`podman load -i ${serverFile(version, sourceCommit)}\` 加载，镜像标签 \`${serverTag(sourceCommit)}\`。仅提供镜像；生产切换继续暂停，本流程不连接生产。\n\n校验：下载 SHA256SUMS.txt，比对三个产物 SHA-256。Windows 安装包尚无 Authenticode 签名，可能出现 SmartScreen 提示。\n\n源码：${sourceCommit}\n`,
   )
   return manifests
 }
