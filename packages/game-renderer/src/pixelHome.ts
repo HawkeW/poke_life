@@ -38,8 +38,17 @@ export function paintHome(ctx: CanvasRenderingContext2D, loaded: LoadedAppearanc
         ? 'idle'
         : action
     ]
-  const x = anchor[0] * 480 + (action === 'walk' ? Math.sin(seconds * 0.65) * 62 : 0)
-  paintPerson(ctx, loaded, action, seconds, x, anchor[1] * 270, 104, action === 'walk' && Math.cos(seconds * 0.65) < 0)
+  // The cat is painted into the room. Bring the reaching hand to its head
+  // without lifting a rectangular copy of the floor and sofa over the sprite.
+  const cat = action === 'cat' && loaded.sprite.renderers['2d']?.clips.cat
+    ? loaded.room.furniture.find((f) => f.kind === 'cat')
+    : undefined
+  const left = cat ? cat.anchor[0] < 0.5 : action === 'walk' && Math.cos(seconds * 0.65) < 0
+  const x = cat
+    ? cat.anchor[0] * 480 + (left ? 46 : -46)
+    : anchor[0] * 480 + (action === 'walk' ? Math.sin(seconds * 0.65) * 62 : 0)
+  const y = cat ? Math.min(270, cat.anchor[1] * 270 + 8) : anchor[1] * 270
+  paintPerson(ctx, loaded, action, seconds, x, y, 104, left)
   drawLayers(ctx, loaded, 'front')
   // Foreground occlusion comes from each furniture slot's normalized rect; no id is hardcoded.
   const room2d = loaded.variant.renderers['2d']!
@@ -110,7 +119,7 @@ export function runPixelHome(
         button,
         kind,
         x: anchor[0] * 480 + (kind === 'drink' ? 40 : 0),
-        y: anchor[1] * 270 - 28,
+        y: anchor[1] * 270 - (kind === 'cat' ? 53 : kind === 'flower' ? 40 : 28),
         show: () => (kind === 'souvenir' ? gift : true),
       })
     }
@@ -228,24 +237,10 @@ export function runPixelHome(
       if (!outside && action === 'cat' && now < until) {
         const slot = loaded.room.furniture.find((f) => f.kind === 'cat')
         if (slot) {
-          const [sw, sh] = loaded.variant.renderers['2d']!.size
           const cx = slot.anchor[0] * 480, cy = slot.anchor[1] * 270
-          const w = 64, h = 42
-          const lift = Math.abs(Math.sin(now / 180)) * 3
-          context.drawImage(
-            loaded.roomImage,
-            ((cx - w / 2) / 480) * sw,
-            ((cy - h) / 270) * sh,
-            (w / 480) * sw,
-            (h / 270) * sh,
-            cx - w / 2,
-            cy - h - lift,
-            w,
-            h,
-          )
           context.fillStyle = '#ed967e'
           context.font = '12px sans-serif'
-          context.fillText('♡', cx - 4, cy - h - 8 - Math.sin(now / 180) * 3)
+          context.fillText('♡', cx - 4, cy - 38 - (reduced ? 0 : Math.sin(now / 180) * 3))
         }
       }
       if (!outside) {
@@ -309,12 +304,14 @@ export function runPixelHome(
     grow(cups: number, goal: number) {
       growth = Math.max(0, Math.min(1, cups / Math.max(1, goal)))
     },
-    ownGift() {
-      gift = true
+    ownGift(owned = true) {
+      gift = owned
       resize()
     },
     deliver(done: () => void) {
       clearTimeout(giftTimer)
+      gift = false
+      resize()
       giftTimer = setTimeout(() => {
         gift = true
         resize()

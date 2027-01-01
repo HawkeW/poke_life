@@ -1,0 +1,16 @@
+start false 1100 740 1 undefined
+click [ 575, 333 ] [ 'room', 'pointer' ]
+今天也一起加油吧！
+click [ 960, 351 ] [ 'room', 'pointer' ]
+water 2
+water 3
+water 4
+water 5
+water 6
+water 7
+water 8
+click [ 544, 420 ] [ 'room', 'pointer' ]
+dialog false 8 seen
+start true 1100 740 8 seen
+click [ 544, 420 ] [ 'room', 'pointer' ]
+dialog true 8 seen

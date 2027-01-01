@@ -1,0 +1,18 @@
+[
+  [ 'spot cat', false, '863.334px', '620.774px' ],
+  [ 'spot drink', false, '818.083px', '466.832px' ],
+  [ 'spot exit', false, '1073.62px', '293.719px' ],
+  [ 'spot souvenir', true, '', '' ]
+]
+688 387 [ 'room', 'grab' ]
+1136 408 [ 'room', 'grab' ]
+496 532 [ 'room', 'grab' ]
+652 488 [ 'room', 'grab' ]
+828 508 [ 'room', 'grab' ]
+892 660 [ 'room', 'grab' ]
+person false
+door false
+500 true
+3000 false
+1300 false
+1200 false

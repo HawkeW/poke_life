@@ -22,6 +22,20 @@ test('seat and walking anchors drive actual draw coordinates', () => {
   expect(translations.at(-1)).not.toEqual(previous)
 })
 
+test('petting follows the cat slot and mirrors beside a left-hand cat', () => {
+  const translate = vi.fn()
+  const scale = vi.fn()
+  const ctx = { save() {}, restore() {}, translate, scale, drawImage() {} } as unknown as CanvasRenderingContext2D
+  const loaded = structuredClone(resolveAppearance(defaultAppearance)) as LoadedAppearance
+  const cat = loaded.room.furniture.find((f) => f.kind === 'cat')!
+  paintHome(ctx, loaded, 'cat', 0)
+  expect(translate).toHaveBeenLastCalledWith(cat.anchor[0] * 480 - 46, cat.anchor[1] * 270 + 8)
+  cat.anchor = [0.2, 0.8]
+  paintHome(ctx, loaded, 'cat', 0)
+  expect(translate).toHaveBeenLastCalledWith(142, 224)
+  expect(scale).toHaveBeenCalledWith(-1, 1)
+})
+
 test('legacy reactions retain their own frames in every skin', () => {
   for(const sprite of officialPack.sprites) for(const mode of ['drink','wave','yay','stretch','cat'] as const){
     expect(actionForMode(mode)).toBe(mode)

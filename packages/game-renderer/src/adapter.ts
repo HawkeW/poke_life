@@ -10,7 +10,7 @@ export type WorldAdapter = {
   setAppearance(value: Appearance): Promise<string>
   show(mode: string, message: string, duration?: number): (() => void) | void
   grow(cups: number, goal: number): void
-  ownGift(): void
+  ownGift(owned?: boolean): void
   deliver(done: () => void): void
   reset(): void
   setTime(date: Date): void

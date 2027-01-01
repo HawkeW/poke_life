@@ -41,6 +41,7 @@ function deliver() {
   delivering.value = true
   const finish = async () => {
     await life.present(false)
+    world?.ownGift(displayGift.value)
     delivering.value = false
     pop(880)
     memory.value?.showModal()
@@ -50,12 +51,12 @@ function deliver() {
     world.deliver(finish)
   } else void finish()
 }
-watch(
-  () => life.state.souvenir,
-  (g) => {
-    if (g) world?.ownGift()
-  },
-)
+// A pending grant is already earned. Unwrapping or skipping puts it on the desk.
+const displayGift = computed(() => {
+  const status = life.state.souvenir?.status
+  return status === 'seen' || status === 'skipped'
+})
+watch(displayGift, (visible) => world?.ownGift(visible))
 const hidden = ref(false),
   error = ref(false)
 const dust = Array.from({ length: 28 }, () => ({
@@ -85,6 +86,7 @@ const worldKey = ref(0)
 async function startWorld() {
   if (!life.ready) return
   const request = ++worldRequest
+  delivering.value = false
   world?.dispose()
   world = undefined
   worldKey.value++
@@ -98,7 +100,7 @@ async function startWorld() {
       : runWorld(target, act, undefined, { registry: packRegistry.value })
   worldRenderer = renderer.value
   world.grow(life.stats.cups, goal)
-  if (life.state.souvenir) world.ownGift()
+  world.ownGift(displayGift.value)
   world.setTime(life.now)
   const active = world
   await applyAppearance(active)

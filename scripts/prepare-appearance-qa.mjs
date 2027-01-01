@@ -102,6 +102,9 @@ Object.assign(window, {__TAURI_INTERNALS__: {
   if(command==='exercise_preferences')return false
   if(command==='exercise_consume_open')return false
   if(command==='daily_cups')return 4
+  if(command==='present')return
+  if(command==='water')return 4 + args.delta
+  if(command==='grants')return []
   if(command==='save_room')return []
   throw Error('Isolated QA blocks '+command)
  }

@@ -1,16 +1,11 @@
 import * as T from 'three'
-import {
-  actionChain,
-  type Appearance,
-  type AvatarAction,
-  type PackManifest,
-} from '@poke-life/contracts'
+import type { Appearance, PackManifest } from '@poke-life/contracts'
 export * from './appearance'
 export * from './packs'
 export * from './adapter'
 export { runPixelHome, paintHome } from './pixelHome'
 import { officialRegistry } from './appearance.js'
-import { loadObjectModel, loadPersonModel, playAction, type ObjectModel, type PersonModel } from './model.js'
+import { loadObjectModel, loadPersonModel, animatePerson, type ObjectModel, type PersonModel } from './model.js'
 import {
   interactionFor,
   isBuiltinAdapter,
@@ -132,7 +127,7 @@ export function runWorld(
     outside = false,
     transition: { start: number; switched: boolean } | null = null
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-  const souvenir = makeSouvenir(procedural, deskGroup, friend.head, reduced)
+  const souvenir = makeSouvenir(indoor, deskGroup, friend.head, reduced)
 
   const markers: { el: HTMLButtonElement; kind: MarkerKind; y: number }[] = []
   for (const spec of MARKER_SPECS) {
@@ -174,10 +169,11 @@ export function runWorld(
   }
   function replacedForKind(kind: Interaction) {
     const slot = slotForKind(kind)
-    return slot ? replacedSlots.get(slot.id) : undefined
+    if (slot) return replacedSlots.get(slot.id)
+    if (kind === 'souvenir') return [...replacedSlots.values()].find((item) => item.slot.kind === 'souvenir')
   }
   function markerPosition(kind: MarkerKind): T.Vector3 | undefined {
-    if (kind === 'souvenir' && (!souvenir.drop.visible || souvenir.playing)) return undefined
+    if (kind === 'souvenir' && !souvenir.available) return undefined
     const replaced = replacedForKind(kind)
     if (replaced) {
       const anchor = replaced.node ?? replaced.model.root
@@ -201,6 +197,7 @@ export function runWorld(
     return target.localToWorld(new T.Vector3(0, y, 0))
   }
   function rayTarget(kind: Interaction): T.Object3D | undefined {
+    if (kind === 'souvenir' && !souvenir.available) return undefined
     const replaced = replacedForKind(kind)
     if (replaced) return replaced.node ?? replaced.model.root
     const interaction = currentPack ? interactionFor(currentPack, kind) : undefined
@@ -216,8 +213,6 @@ export function runWorld(
         return cup.visible ? cup : undefined
       case 'cat':
         return friend.cat.visible ? friend.cat : undefined
-      case 'person':
-        return avatar.person
       case 'flower':
         return flower.pot.visible ? flower.pot : undefined
       default:
@@ -327,12 +322,17 @@ export function runWorld(
   window.addEventListener('resize', resize)
 
   let start: { x: number; y: number; az: number; alt: number } | null = null
+  function intersects(target?: T.Object3D) {
+    return target && visibleInScene(target) && ray.intersectObject(target, true).length > 0
+  }
   function hit(e: PointerEvent, click = false): Interaction | undefined {
     ray.setFromCamera(new T.Vector2((e.clientX / width) * 2 - 1, 1 - (e.clientY / height) * 2), camera)
     if (outside) return planet.pick(ray, click)
     for (const kind of ['souvenir', 'exit', 'drink', 'cat', 'person', 'flower'] as const) {
-      const target = rayTarget(kind)
-      if (target && visibleInScene(target) && ray.intersectObject(target, true).length) return kind
+      // Always pick the displayed avatar, even when an external pack also
+      // supplies an extra person interaction node in the room.
+      if (kind === 'person' && intersects(avatar.person)) return kind
+      if (intersects(rayTarget(kind))) return kind
     }
   }
   const gesture = pinch()
@@ -414,7 +414,6 @@ export function runWorld(
       avatar.animate(now / 1000, mode, dt)
       friend.animate(now / 1000, now < petUntil || souvenir.playing)
       souvenir.animate(now)
-      if (replacedKinds.has('souvenir')) souvenir.drop.visible = false
       cup.visible = !replacedKinds.has('cup') && mode !== 'drink'
       markerEl('cat').classList.toggle('happy', now < petUntil)
     }
@@ -468,18 +467,10 @@ export function runWorld(
         packedModel = personModel
         personModel.root.position.set(-0.64, 0, -0.26)
         seat.add(personModel.root)
-        let current = ''
-        playAction(personModel, actionChain('idle'))
-        current = 'idle'
+        const animate = animatePerson(personModel)
         avatar = {
           person: personModel.root,
-          animate(_t: number, mode: string, dt?: number) {
-            personModel!.mixer.update(dt ?? 1 / 60)
-            if (mode && mode !== current) {
-              current = mode
-              playAction(personModel!, actionChain(mode as AvatarAction))
-            }
-          },
+          animate: (_t, mode, dt) => animate(mode, dt ?? 1 / 60),
         }
         const head = personModel.nodes.get('head') ?? personModel.nodes.get('root')
         seatedHead = head
@@ -516,10 +507,14 @@ export function runWorld(
       flower.potBody.visible = !replacedKinds.has('plant')
       // The stem keeps growing on a GLB pot; with neither pot it would float.
       flower.pot.visible = procedural.visible || replacedKinds.has('plant')
-      if (replacedKinds.has('souvenir')) souvenir.drop.visible = false
       deskGroup.visible = !replacedKinds.has('desk')
       currentPack = resolved.pack.manifest
       currentRoom = resolved.room
+      // A room interaction node can be a shared anchor (even the whole
+      // room). Only a dedicated souvenir slot belongs to the presentation.
+      const gift = furniture.find((item) => item.slot.kind === 'souvenir')
+      const cat = rayTarget('cat')
+      souvenir.bind(gift?.model.root, cat === friend.cat ? undefined : cat, gift?.node)
       applyPackLabels(resolved.pack.manifest)
       canvas.dataset.pack = resolved.pack.id
       canvas.dataset.person = resolved.selection.person
@@ -562,24 +557,29 @@ export function runWorld(
       renderer.dispose()
     },
     setTime,
-    ownGift() {
-      if (!souvenir.playing) souvenir.drop.visible = true
+    ownGift(owned = true) {
+      souvenir.own(owned)
+      project()
     },
     deliver(done: () => void) {
-      if (!outside && !transition) souvenir.play(done)
-      else done()
+      if (outside || transition) return done()
+      souvenir.play(() => {
+        project()
+        done()
+      })
+      project()
     },
     grow: flower.grow,
     reset,
     show(mode: string, message: string, duration = 2200) {
       action = mode
       until = performance.now() + duration
-      if (mode === 'cat') petUntil = until
+      petUntil = mode === 'cat' ? until : 0
       hint.textContent = message
       hint.hidden = false
       return ownPresentation(() => {
         until = 0
-        action = 'type'
+        petUntil = 0
         hint.hidden = true
       })
     },
