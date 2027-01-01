@@ -1,0 +1,21 @@
+versions 2.0.0-dev.3.10 180
+cat.glb 0 0 {}
+hit cat.glb 856 856 undefined
+cup.glb 0 0 {}
+hit cup.glb 74 74 undefined
+desk.glb 0 0 {}
+hit desk.glb 2215 2215 undefined
+person-river.glb 0 0 {}
+idle,16,4|walk,16,0.666700005531311|sit,16,4|work,16,1|rest,16,4|sleep,16,6|drink,19,2|wave,16,1.2000000476837158|yay,16,0.800000011920929|stretch,16,3.200000047683716|cat,16,1.2000000476837158
+person-sunny.glb 0 0 {}
+idle,16,4|walk,16,0.666700005531311|sit,16,4|work,16,1|rest,16,4|sleep,16,6|drink,19,2|wave,16,1.2000000476837158|yay,16,0.800000011920929|stretch,16,3.200000047683716|cat,16,1.2000000476837158
+plant.glb 0 0 {}
+hit plant.glb 288 288 undefined
+room-moon.glb 0 0 {"NODE_EMPTY":1}
+hit room-moon.glb 2219 2219 undefined
+room-sunset.glb 0 0 {"NODE_EMPTY":1}
+hit room-sunset.glb 2219 2219 undefined
+sofa.glb 0 0 {}
+hit sofa.glb 1545 1545 undefined
+souvenir.glb 0 0 {}
+hit souvenir.glb 100 100 undefined

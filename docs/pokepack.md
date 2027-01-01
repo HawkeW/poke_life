@@ -65,6 +65,6 @@ renderer 专属 payload：
 
 ## 官方资源现状与资产制作
 
-**合规提示**　`e8841c4` 的 10 个官方 GLB 严格校验均失败。POSITION 和动画时间极值、动画输出的 bufferView target 与椅脚法线有误。加载器会从顶点重算射线使用的几何边界，原始文件仍须修复。请勿将这些错误作为外包范例。
+**合规检查**　官方 10 个 GLB 已修复 POSITION 和动画时间极值、动画输出 bufferView target 与椅脚法线，[严格复验](verification/v0.6.0-assets.md)为零错误、零警告。`pnpm check` 对官方原始字节运行 Khronos 验证器。外包仍需作者自行严格校验，Rust 导入只做上述结构和声明检查，运行时另从顶点重算几何边界。
 
 官方最终素材（v0.6.0）由 MiniMax-M4 会话产出脚本生成，并统一经 `python apps/desktop/tools/make-appearance.py` 确定性重建（Pillow 12；连续两次重建与工作树逐字节一致）：`pixel_a2.py` 绘制 A2 精致像素精灵、960×540 房间底图与 `a2-*-front.png` 前景层；`models3d.py` 建模并关键帧化 3D 人物、房间与家具；`glbkit.py` 写出 glTF 2.0 二进制 GLB（内嵌 baseColor/ORM 贴图、无外部 URI）。清单中 4 个 sprite 的 3D、2 个房间各 A1/A2 共 4 个变体的 3D 与 6 类家具共 12 处引用均为 `file`（`models/person-{sunny,river}.glb`、`models/room-{sunset,moon}.glb`、`models/{desk,sofa,cup,cat,plant,souvenir}.glb`），A2 房间带 `order: "front"` 前景层。精确规格、实测哈希与遗留项见 [v0.6.0 验收记录](verification/v0.6.0.md)；资产规范见 [v0.6.0 资产 Brief](v0.6.0-asset-brief.md)。

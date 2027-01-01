@@ -206,7 +206,7 @@ class Geo:
             centre = tuple(sum(p[k] for p in ring) / len(ring) for k in range(3))
             idx = len(self.p)
             self.p.append(centre)
-            self.n.append(normal)
+            self.n.append(v_norm(normal))
             self.t.append(rect.uv(0.5, 1.0 if end == 0 else 0.0))
             for i in range(len(ring)):
                 a = base + i * nv + end
@@ -446,23 +446,27 @@ class Doc:
 
         def accessor(data, kind, component, target=None, minmax=False):
             values = struct.pack('<%d%s' % (len(data), component), *data)
-            item = dict(bufferView=view(values, target), componentType=5126 if component == 'f' else 5125 if component == 'I' else 5123, count=len(data) // {'f': 1, 'I': 1, 'H': 1}[component] // {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}[kind], type=kind)
+            width = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}[kind]
+            item = dict(bufferView=view(values, target), componentType={'f': 5126, 'I': 5125, 'H': 5123}[component],
+                        count=len(data) // width, type=kind)
             if minmax:
-                cols = list(zip(*[data[k::3] for k in range(3)]))
+                # Bound each component of the serialized values, including float32 rounding.
+                cols = list(zip(*struct.iter_unpack(f'<{width}{component}', values)))
                 item['min'], item['max'] = [min(c) for c in cols], [max(c) for c in cols]
             accessors.append(item)
             return len(accessors) - 1
 
-        def vec_accessor(values, kind, minmax=False):
+        def vec_accessor(values, kind, target=None, minmax=False):
             flat = [round(c, 6) for v in values for c in v]
-            return accessor(flat, kind, 'f', 34962, minmax)
+            return accessor(flat, kind, 'f', target, minmax)
 
         for n in self.nodes:
             if not n['geo']:
                 continue
             g = n['geo']
             large = len(g.p) > 65535
-            attrs = dict(POSITION=vec_accessor(g.p, 'VEC3', True), NORMAL=vec_accessor(g.n, 'VEC3'), TEXCOORD_0=vec_accessor(g.t, 'VEC2'))
+            attrs = dict(POSITION=vec_accessor(g.p, 'VEC3', 34962, minmax=True),
+                         NORMAL=vec_accessor(g.n, 'VEC3', 34962), TEXCOORD_0=vec_accessor(g.t, 'VEC2', 34962))
             idx = accessor(g.i, 'SCALAR', 'I' if large else 'H', 34963)
             meshes.append(dict(name=n['name'], primitives=[dict(attributes=attrs, indices=idx, material=0)]))
             n['mesh'] = len(meshes) - 1

@@ -1,0 +1,11 @@
+canvas 688 387 今天也一起加油
+canvas 496 532 小花
+canvas 828 508 咕噜
+canvas 892 660 小橘喜欢你
+canvas 652 488 hit
+gift absent, pending, unwrap, seen, replay, rotate/zoom, removal, skip passed
+canvas 1136 408 hit
+official.sunset door and return passed
+canvas 1136 408 hit
+official.moon door and return passed
+2D work (3) -> cat (10) -> work (3), no page errors

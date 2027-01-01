@@ -25,7 +25,7 @@ v0.6.0 的目标恢复为：主房间默认使用 3D `runWorld` 工位，2D 像�
 
 ## 后果与限制
 
-- 官方最终素材（v0.6.0）已由 MiniMax-M4 会话产出的确定性脚本接入：`pixel_a2.py` 生成 A2 精致像素精灵、960×540 房间与前景层，`models3d.py` 生成 3D 人物/房间/家具 GLB，`glbkit.py` 写出 GLB，统一由 `make-appearance.py` 重建；官方 3D 槽位全部由 `builtin` 切为 `file`，`human-v1` / `office-v1` 程序化适配器保留给外部包与未替换槽位。已知遗留：GLB accessor `min`/`max` 元数据长度/数值不符合 glTF 2.0，另有动画输出 bufferView target、椅脚法线和两房侧墙问题，待 M4 修正写出器和建模脚本后重新生成，详见 `docs/verification/v0.6.0.md`。
+- 官方最终素材（v0.6.0）已由 MiniMax-M4 会话产出的确定性脚本接入：`pixel_a2.py` 生成 A2 精致像素精灵、960×540 房间与前景层，`models3d.py` 生成 3D 人物/房间/家具 GLB，`glbkit.py` 写出 GLB，统一由 `make-appearance.py` 重建；官方 3D 槽位全部由 `builtin` 切为 `file`，`human-v1` / `office-v1` 程序化适配器保留给外部包与未替换槽位。写出器按实际二进制分量记录极值，仅为顶点和索引设置 bufferView target。官方 GLB 在测试阶段使用 Khronos 验证器检查原始字节，见[素材复验](../verification/v0.6.0-assets.md)。
 - Three.js r180 会把 POSITION extrema 用于包围盒和包围球，错误边界会提前排除射线命中。Rust 导入检查不验证这些极值。官方与导入包统一在 `loadGlb` 内从顶点重算两种几何边界，每次加载对共享几何只做一次，代价是加载阶段增加线性扫描。此防护不修改源字节，也不能代替 glTF 合规检查。
 - 交互命中当前人物，临时动作结束回到 GLB 的 idle 回退链。遵循 [ADR 0011](0011-reward-presentation.md)，奖励入账与桌面展示分离。送礼道具独立于可隐藏的程序化房间，专用摆件槽随展示状态切换，外包的交互锚点不决定奖励归属。
 - 外部 GLB 人物当前只替换室内 3D 人物；出门小星球仍用内置程序化人物，若需替换需另行扩展契约。

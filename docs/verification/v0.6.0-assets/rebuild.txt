@@ -1,0 +1,4 @@
+Generated two A1 and two A2 spritesheets, four room backgrounds, two foreground layers, ten GLB models and one versioned manifest.
+Generated two A1 and two A2 spritesheets, four room backgrounds, two foreground layers, ten GLB models and one versioned manifest.
+0 22 True []
+1 22 True []

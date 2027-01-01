@@ -62,6 +62,20 @@ async function check(browser) {
   await page.goto(url)
   await page.waitForSelector('#room[data-room="official.sunset"][data-renderer="3d"]')
   await page.waitForTimeout(1000)
+  if (process.argv[3] === 'walls') {
+    for (const room of ['official.sunset', 'official.moon']) {
+      await open('3d', room)
+      await shot(room)
+      await page.mouse.move(715, 625)
+      await page.mouse.down()
+      await page.mouse.move(850, 590, { steps: 8 })
+      await page.mouse.up()
+      await page.waitForTimeout(1500)
+      await shot(room + '-angle')
+    }
+    assert.deepEqual(errors, [])
+    return
+  }
   await shot('new')
   assert.equal(await page.locator(gift).isHidden(), true)
   await click(688, 387, '今天也一起加油')

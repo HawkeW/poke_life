@@ -139,6 +139,8 @@ test.each(['sunset', 'moon'])(
       const gltf = await new GLTFLoader().parseAsync(new Uint8Array(bytes).buffer, '')
       gltf.scene.updateMatrixWorld(true)
       const raw = hits(gltf.scene.getObjectByName('door')!)
+      const shell = gltf.scene.getObjectByName('room')!
+      expect(new T.Box3().setFromObject(shell, true).min.y).toBeCloseTo(-0.5)
       vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockResolvedValueOnce(gltf)
       const room = await loadObjectModel('room.glb')
       room.root.updateMatrixWorld(true)
@@ -152,6 +154,8 @@ test.each(['sunset', 'moon'])(
       })
       const reference = hits(target)
       console.log(theme, 'raw / runtime / vertex reference', raw.length, actual.length, reference.length)
+      expect(reference).toHaveLength(2219)
+      expect(raw).toEqual(reference)
       expect(actual).toEqual(reference)
       expect(actual).toContain(408 * 1280 + 1136)
     } finally {

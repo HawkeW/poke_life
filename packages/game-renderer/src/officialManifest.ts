@@ -1432,62 +1432,62 @@ export const officialManifest = {
     },
     {
       "path": "models/cat.glb",
-      "sha256": "8b3c348b0f36225609bb4be76764a0f4abca32547681469b09ee8b2cc6b1491d",
-      "bytes": 184960,
+      "sha256": "f80223be7bf19d93fe977482588cc075b606caa0208529cfeeafcea9ddc1ac79",
+      "bytes": 132792,
       "mime": "model/gltf-binary"
     },
     {
       "path": "models/cup.glb",
-      "sha256": "e8737ff51e40634b62e27e0c2155f3d1c32cdfd517539bd1b401c6275a2b1c41",
-      "bytes": 34228,
+      "sha256": "0b782cb8d0bc824670a5108bbc8c2b48d5c2930f333b2377dc1a8e0586887af2",
+      "bytes": 26348,
       "mime": "model/gltf-binary"
     },
     {
       "path": "models/desk.glb",
-      "sha256": "2634167ed7792c4564b1ebbd9c08dc7c2d27abb2075634c7f6296073caf96746",
-      "bytes": 241436,
+      "sha256": "3bc56a6ce2d5e30c8ce356171fb43c4874ae679c2e3d714b47c93e732e2702af",
+      "bytes": 176216,
       "mime": "model/gltf-binary"
     },
     {
       "path": "models/person-river.glb",
-      "sha256": "e1493a9a25ed6c82b9868bf2ea9f3b3575706b386e4cfe11e74ac3d70c3e8df5",
-      "bytes": 725316,
+      "sha256": "5855fc77883c4d244ec940fb94b5f5e9a12875ed48442cdc2c889f17d4ea220e",
+      "bytes": 545036,
       "mime": "model/gltf-binary"
     },
     {
       "path": "models/person-sunny.glb",
-      "sha256": "c99ce79c4c13f36765fe5bb629f3a47ebe60c6b9f182d290068f3fef01f1ff0c",
-      "bytes": 658124,
+      "sha256": "875d96471a38c2fb4d8d47f30e42714003f234a5acd2342b7dfe3fdeb46405d1",
+      "bytes": 497244,
       "mime": "model/gltf-binary"
     },
     {
       "path": "models/plant.glb",
-      "sha256": "7a8653bcc6b6e6e37caefa78917c865f543ef7f738eecc6333692ae33c314f53",
-      "bytes": 79496,
+      "sha256": "9f17627ddd3e9c8ee7078e7b6dbae74f7c8d6136f2ca76727e64c972d6aa3d7d",
+      "bytes": 59112,
       "mime": "model/gltf-binary"
     },
     {
       "path": "models/room-moon.glb",
-      "sha256": "8921c66cec87507b9ee673ba0fb47195052d649c5be57b3c20b5de1c2d01b335",
-      "bytes": 757348,
+      "sha256": "58a4cc7ec79081c6e4b0b0634b34bd909db81f0859cb8d011be4b614c0a5d0d9",
+      "bytes": 554604,
       "mime": "model/gltf-binary"
     },
     {
       "path": "models/room-sunset.glb",
-      "sha256": "c94195effcc41eea19d3c288ea7005b323b9fb3501e2d04100ffaa857731c6fa",
-      "bytes": 757964,
+      "sha256": "ffd2e5be1e67fdda9d8eae025c2c0554442ba39c9d17f0775d8aa4809bb5c8cc",
+      "bytes": 555220,
       "mime": "model/gltf-binary"
     },
     {
       "path": "models/sofa.glb",
-      "sha256": "c8d184b016050c13dd4954050b6c0222f2c3e4c916ff5e7b7c509e638d918dd6",
-      "bytes": 210440,
+      "sha256": "cddf52beba37dfe780609a6315c10e65335431e45fd5ed1056a333d240df94e3",
+      "bytes": 151792,
       "mime": "model/gltf-binary"
     },
     {
       "path": "models/souvenir.glb",
-      "sha256": "84d14a819cc5bc873011c4927f6708167b4c126f49f477d52d38756631b347cc",
-      "bytes": 44812,
+      "sha256": "114f7ba80cd959df25c446ad209233c2d701d981f9883a1bb630225bfde6f690",
+      "bytes": 34836,
       "mime": "model/gltf-binary"
     }
   ]

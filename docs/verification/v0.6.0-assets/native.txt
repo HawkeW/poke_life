@@ -1,0 +1,18 @@
+extra wrong false 模型缺少动画片段：idle-missing undefined
+extra trial true undefined {
+  id: 'trial.home',
+  name: '另一个自己 · 官方小屋',
+  version: '1.0.0',
+  enabled: true,
+  installedAt: '2027-01-01T11:01:13.204973600+08:00',
+  files: 20
+}
+trial 3d {
+  hash: '666514b3c59b9f4f',
+  stats: { width: 1100, height: 740, colors: 660, bright: 35735 }
+}
+trial 2d {
+  hash: 'ad2ba7a62a45b3a2',
+  stats: { width: 1100, height: 740, colors: 442, bright: 26229 }
+}
+ALL NATIVE QA PASSED

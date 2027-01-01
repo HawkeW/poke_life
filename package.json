@@ -25,6 +25,7 @@
     "@types/node": "^24",
     "eslint": "^9",
     "eslint-plugin-vue": "^10",
+    "gltf-validator": "2.0.0-dev.3.10",
     "prettier": "^3",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8",

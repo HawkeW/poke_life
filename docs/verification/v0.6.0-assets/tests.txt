@@ -1,0 +1,20 @@
+✓ packages/game-renderer/src/interaction.test.ts > loading shared geometry replaces stale accessor bounds before picking 14ms
+ ✓ packages/game-renderer/src/interaction.test.ts > expired or cancelled reactions return to idle and repeated frames do not restart clips 4ms
+ ✓ packages/game-renderer/src/interaction.test.ts > gift follows ownership, replay and pack changes (reduced=true) 82ms
+stdout | packages/game-renderer/src/interaction.test.ts > sunset door picks match actual vertices
+sunset raw / runtime / vertex reference 2219 2219 2219
+
+ ✓ packages/game-renderer/src/interaction.test.ts > gift follows ownership, replay and pack changes (reduced=false) 15ms
+ ✓ packages/game-renderer/src/interaction.test.ts > sunset door picks match actual vertices 1070ms
+stdout | packages/game-renderer/src/interaction.test.ts > moon door picks match actual vertices
+moon raw / runtime / vertex reference 2219 2219 2219
+
+ ✓ packages/game-renderer/src/interaction.test.ts > moon door picks match actual vertices 963ms
+ ✓ packages/game-renderer/src/officialAssets.test.ts > official files match both manifests and pass strict glTF validation before loading 233ms
+ ✓ packages/game-renderer/src/officialAssets.test.ts > sunny plays every official clip and returns to idle 72ms
+ ✓ packages/game-renderer/src/officialAssets.test.ts > river plays every official clip and returns to idle 13ms
+
+ Test Files  2 passed (2)
+      Tests  9 passed (9)
+   Start at  15:26:09
+   Duration  4.04s (transform 287ms, setup 0ms, import 844ms, tests 2.47s, environment 0ms)

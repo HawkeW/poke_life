@@ -713,10 +713,12 @@ def build_room(moon):
     # Floor slab and walls (inner faces textured, the rest plain).
     g.extend(box(7.34, 0.5, 6.34, under, faces={'+y': floor}).move(0, -0.25, 0))
     g.extend(box(7.28, 3.8, 0.2, edge, faces={'+z': back}).move(0, 1.9, -3.068))
-    g.extend(box(6.36, 3.8, 0.2, edge, faces={'+z': side}).turn(0, 90, 0).move(-3.475, 0, 0))
-    g.extend(box(0.3, 3.8, 0.3, cream).move(-3.5, 1.9, -2.95))
-    g.extend(box(0.3, 3.8, 0.22, cream).move(3.64, 1.9, -3.05))
-    g.extend(box(0.22, 3.8, 0.3, cream).move(-3.55, 1.9, 3.15))
+    side_x, thickness = -3.475, 0.2
+    # Terminate inside the posts and keep their caps clear of the wall tops.
+    g.extend(box(6.1, 3.8, thickness, edge, faces={'+z': side}).turn(0, 90, 0).move(side_x, 1.9, 0.1))
+    g.extend(box(0.3, 3.82, 0.3, cream).move(-3.5, 1.91, -2.95))
+    g.extend(box(0.3, 3.82, 0.22, cream).move(3.64, 1.91, -3.05))
+    g.extend(box(0.22, 3.82, 0.3, cream).move(-3.55, 1.91, 3.15))
     # Window on the left wall, authored against the wall plane then turned in.
     win = Geo()
     win.extend(quad(3.76, 2.6, view, axis='z').move(0, 2.32, 0.012))
@@ -732,7 +734,7 @@ def build_room(moon):
             a = (1.47 + j * 0.142) * s
             win.extend(box(0.23, 2.5 - (j % 2) * 0.06, 0.17, curtain[j % 2]).turn(0, 0, s * (7.4 - j * 1.4)).move(a, 2.4, 0.29 + (j % 2) * 0.064))
     win.extend(potted((pot, leaves, soil, paper, gold, stem), -0.89, 1.055, 0.32, 0.63, True))
-    g.extend(win.turn(0, 90, 0).move(-3.475, 0, 0))
+    g.extend(win.turn(0, 90, 0).move(side_x + thickness / 2, 0, 0))
     # Cabinet with books, a box, a plant and a framed print.
     cab = Geo()
     for x in (-1, 1):
