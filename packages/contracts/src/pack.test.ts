@@ -1,9 +1,19 @@
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
-import { actionChain, actionOfClipName, mimeForPath, packSchema, packSupports, type PackManifest } from './pack'
+import {
+  actionChain,
+  actionOfClipName,
+  mimeForPath,
+  packSchema,
+  packSupports,
+  type PackManifest,
+} from './pack'
 
 const official = JSON.parse(
-  readFileSync(new URL('../../../apps/desktop/public/packs/official/manifest.json', import.meta.url), 'utf8'),
+  readFileSync(
+    new URL('../../../apps/desktop/public/packs/official/manifest.json', import.meta.url),
+    'utf8',
+  ),
 ) as PackManifest
 const fixture = JSON.parse(
   readFileSync(new URL('../../../fixtures/pokepack/test-replace.manifest.json', import.meta.url), 'utf8'),

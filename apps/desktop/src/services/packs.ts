@@ -1,11 +1,15 @@
 import { invoke } from '@tauri-apps/api/core'
-import { installedPackSchema, installedPacksSchema, packSchema, type PackManifest } from '@poke-life/contracts'
+import {
+  installedPackSchema,
+  installedPacksSchema,
+  packSchema,
+  type PackManifest,
+} from '@poke-life/contracts'
 
 export { installedPackSchema }
 export type { InstalledPack } from '@poke-life/contracts'
 
-export const listPacks = async () =>
-  installedPacksSchema.parse(await invoke('packs_list'))
+export const listPacks = async () => installedPacksSchema.parse(await invoke('packs_list'))
 export const importPack = async (path: string) =>
   installedPackSchema.parse(await invoke('pack_import', { path }))
 export const setPackEnabled = async (id: string, enabled: boolean) =>

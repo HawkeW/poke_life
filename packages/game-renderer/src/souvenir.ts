@@ -86,9 +86,10 @@ export function makeSouvenir(room: T.Group, desk: T.Group, head: T.Group, reduce
     target.y += 0.24
     if (t < 1.6) {
       const p = T.MathUtils.smoothstep(t, 0.55, 1.6)
-      const start = cat === head
-        ? head.localToWorld(new T.Vector3(0, -0.19, 0.61))
-        : cat.getWorldPosition(new T.Vector3()).add(new T.Vector3(0, 0.45, 0))
+      const start =
+        cat === head
+          ? head.localToWorld(new T.Vector3(0, -0.19, 0.61))
+          : cat.getWorldPosition(new T.Vector3()).add(new T.Vector3(0, 0.45, 0))
       parcel.position.copy(room.worldToLocal(start)).lerp(target, p)
       parcel.position.y += Math.sin(Math.PI * p) * 1.15
       parcel.rotation.set(0, 0.4 + p * 2 * Math.PI, 0.14 * Math.sin(t * 8))

@@ -235,11 +235,7 @@ export async function loadPreview(
     }
   }
   const fallback = registry.resolve({ ...defaultAppearance, renderer }, '2d')
-  const fallbackVariant = variant2dFor(
-    fallback.room,
-    fallback.selection.style,
-    fallback.sprite.body,
-  )
+  const fallbackVariant = variant2dFor(fallback.room, fallback.selection.style, fallback.sprite.body)
   const fallbackTwo = fallback.sprite.renderers['2d']
   const fallbackRoom2d = fallbackVariant?.renderers['2d']
   if (!fallbackTwo || !fallbackRoom2d) throw new Error('默认资源也无法读取')
@@ -267,7 +263,14 @@ export function actionForMode(mode: string): AvatarAction {
   if (mode === 'sleep') return 'sleep'
   if (mode === 'walk') return 'walk'
   if (mode === 'sit') return 'sit'
-  if (mode === 'idle' || mode === 'yay' || mode === 'wave' || mode === 'drink' || mode === 'stretch' || mode === 'cat')
+  if (
+    mode === 'idle' ||
+    mode === 'yay' ||
+    mode === 'wave' ||
+    mode === 'drink' ||
+    mode === 'stretch' ||
+    mode === 'cat'
+  )
     return mode
   return 'work'
 }
@@ -293,6 +296,16 @@ export function paintPerson(
   ctx.imageSmoothingEnabled = false
   ctx.translate(x, y)
   if (left) ctx.scale(-1, 1)
-  ctx.drawImage(personImage, frame * w, clip.row * h, w, h, -width * anchor[0], -height * anchor[1], width, height)
+  ctx.drawImage(
+    personImage,
+    frame * w,
+    clip.row * h,
+    w,
+    h,
+    -width * anchor[0],
+    -height * anchor[1],
+    width,
+    height,
+  )
   ctx.restore()
 }

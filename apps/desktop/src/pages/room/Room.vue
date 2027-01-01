@@ -156,8 +156,16 @@ onMounted(async () => {
   await nextTick()
   if (!mounted) return
   try {
-    try { await connectPacks() } catch { /* The built-in pack stays available. */ }
-    try { await connectAppearance() } catch { /* Default appearance remains available. */ }
+    try {
+      await connectPacks()
+    } catch {
+      /* The built-in pack stays available. */
+    }
+    try {
+      await connectAppearance()
+    } catch {
+      /* Default appearance remains available. */
+    }
     if (!mounted) return
     initialized = true
     await startWorld()
@@ -214,7 +222,12 @@ function toggleUI() {
   <p v-if="error" role="alert">暂时无法读取本机存档，请重新打开小屋。原存档已保留。</p>
   <template v-if="life.ready">
     <main id="world">
-      <canvas id="room" :key="worldKey" ref="canvas" aria-label="像素小屋，点击书桌工作、沙发休息、空地散步，出门探索小星球"></canvas>
+      <canvas
+        id="room"
+        :key="worldKey"
+        ref="canvas"
+        aria-label="像素小屋，点击书桌工作、沙发休息、空地散步，出门探索小星球"
+      ></canvas>
       <div id="dust"><i v-for="(style, i) in dust" :key="i" :style="style"></i></div>
       <div id="speech" hidden></div>
       <div id="hotspots"></div>

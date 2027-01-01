@@ -66,14 +66,8 @@ export function isBuiltinAdapter(name: string | undefined): name is BuiltinAdapt
 
 // Picks the art variant of a room for the selected style (and renderer when given),
 // falling back to the first variant that supports the renderer.
-export function variantFor(
-  room: Room,
-  style: string,
-  renderer?: RendererId,
-): RoomVariant | undefined {
-  const exact = room.variants.find(
-    (v) => v.style === style && (!renderer || v.renderers[renderer]),
-  )
+export function variantFor(room: Room, style: string, renderer?: RendererId): RoomVariant | undefined {
+  const exact = room.variants.find((v) => v.style === style && (!renderer || v.renderers[renderer]))
   if (exact) return exact
   if (renderer) {
     const supported = room.variants.find((v) => v.renderers[renderer])
@@ -166,8 +160,8 @@ export function buildRegistry(sources: PackSource[]): PackRegistry {
             warning: '所选资源不可用，已使用官方默认外观。',
           }
         const sprite = builtin.manifest.sprites.find((s) => s.renderers[renderer])
-        const room = builtin.manifest.rooms.find((r) =>
-          variantFor(r, sprite?.style ?? '', renderer)?.renderers[renderer],
+        const room = builtin.manifest.rooms.find(
+          (r) => variantFor(r, sprite?.style ?? '', renderer)?.renderers[renderer],
         )
         const variant = room ? variantFor(room, sprite?.style ?? '', renderer) : undefined
         if (sprite && room && variant && variant.body === sprite.body)
@@ -194,7 +188,8 @@ export function listOptions(registry: PackRegistry) {
   const styles = new Map<string, string>()
   const rooms = new Map<string, string>()
   for (const pack of registry.packs) {
-    for (const person of pack.manifest.people) if (!people.has(person.id)) people.set(person.id, person.name)
+    for (const person of pack.manifest.people)
+      if (!people.has(person.id)) people.set(person.id, person.name)
     for (const style of pack.manifest.styles) if (!styles.has(style.id)) styles.set(style.id, style.name)
     for (const room of pack.manifest.rooms) if (!rooms.has(room.id)) rooms.set(room.id, room.name)
   }

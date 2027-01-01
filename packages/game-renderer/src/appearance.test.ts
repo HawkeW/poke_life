@@ -1,6 +1,22 @@
 import { expect, test, vi } from 'vitest'
-import { appearanceSchema, packSchema, migrateAppearance, defaultAppearance, actionChain } from '@poke-life/contracts'
-import { officialPack, resolveAppearance, actionForMode, loadAppearance, loadPreview, paintPerson, buildRegistry, clip2dFor, type LoadedAppearance } from './appearance'
+import {
+  appearanceSchema,
+  packSchema,
+  migrateAppearance,
+  defaultAppearance,
+  actionChain,
+} from '@poke-life/contracts'
+import {
+  officialPack,
+  resolveAppearance,
+  actionForMode,
+  loadAppearance,
+  loadPreview,
+  paintPerson,
+  buildRegistry,
+  clip2dFor,
+  type LoadedAppearance,
+} from './appearance'
 import { paintHome } from './pixelHome'
 import { playAction, type PersonModel } from './model'
 
@@ -9,23 +25,58 @@ const two = (sprite: (typeof officialPack.sprites)[number]) => sprite.renderers[
 test('seat and walking anchors drive actual draw coordinates', () => {
   const calls: unknown[][] = []
   const translations: number[][] = []
-  const ctx = { save() {},restore() {},scale() {},translate(x: number,y: number){translations.push([x,y])},drawImage(...args: unknown[]){calls.push(args)} } as unknown as CanvasRenderingContext2D
+  const ctx = {
+    save() {},
+    restore() {},
+    scale() {},
+    translate(x: number, y: number) {
+      translations.push([x, y])
+    },
+    drawImage(...args: unknown[]) {
+      calls.push(args)
+    },
+  } as unknown as CanvasRenderingContext2D
   const base = resolveAppearance(defaultAppearance)
-  const loaded = {...base,personImage:{},roomImage:{}} as unknown as LoadedAppearance
-  paintPerson(ctx,loaded,'sit',0,100,100,100)
+  const loaded = { ...base, personImage: {}, roomImage: {} } as unknown as LoadedAppearance
+  paintPerson(ctx, loaded, 'sit', 0, 100, 100, 100)
   const before = calls.at(-1)
-  paintPerson(ctx,{...loaded,sprite:{...loaded.sprite,renderers:{'2d':{...two(loaded.sprite),seat:[.1,.1]}}}} as LoadedAppearance,'sit',0,100,100,100)
+  paintPerson(
+    ctx,
+    {
+      ...loaded,
+      sprite: { ...loaded.sprite, renderers: { '2d': { ...two(loaded.sprite), seat: [0.1, 0.1] } } },
+    } as LoadedAppearance,
+    'sit',
+    0,
+    100,
+    100,
+    100,
+  )
   expect(calls.at(-1)).not.toEqual(before)
-  paintHome(ctx,loaded,'walk',0)
+  paintHome(ctx, loaded, 'walk', 0)
   const previous = translations.at(-1)
-  paintHome(ctx,{...loaded,room:{...loaded.room,anchors:{...loaded.room.anchors,walk:[.1,.5]}}} as LoadedAppearance,'walk',0)
+  paintHome(
+    ctx,
+    {
+      ...loaded,
+      room: { ...loaded.room, anchors: { ...loaded.room.anchors, walk: [0.1, 0.5] } },
+    } as LoadedAppearance,
+    'walk',
+    0,
+  )
   expect(translations.at(-1)).not.toEqual(previous)
 })
 
 test('petting follows the cat slot and mirrors beside a left-hand cat', () => {
   const translate = vi.fn()
   const scale = vi.fn()
-  const ctx = { save() {}, restore() {}, translate, scale, drawImage() {} } as unknown as CanvasRenderingContext2D
+  const ctx = {
+    save() {},
+    restore() {},
+    translate,
+    scale,
+    drawImage() {},
+  } as unknown as CanvasRenderingContext2D
   const loaded = structuredClone(resolveAppearance(defaultAppearance)) as LoadedAppearance
   const cat = loaded.room.furniture.find((f) => f.kind === 'cat')!
   paintHome(ctx, loaded, 'cat', 0)
@@ -37,11 +88,12 @@ test('petting follows the cat slot and mirrors beside a left-hand cat', () => {
 })
 
 test('legacy reactions retain their own frames in every skin', () => {
-  for(const sprite of officialPack.sprites) for(const mode of ['drink','wave','yay','stretch','cat'] as const){
-    expect(actionForMode(mode)).toBe(mode)
-    const clip = clip2dFor(sprite, mode)!
-    expect(clip.row).not.toBe(two(sprite).clips.idle.row)
-  }
+  for (const sprite of officialPack.sprites)
+    for (const mode of ['drink', 'wave', 'yay', 'stretch', 'cat'] as const) {
+      expect(actionForMode(mode)).toBe(mode)
+      const clip = clip2dFor(sprite, mode)!
+      expect(clip.row).not.toBe(two(sprite).clips.idle.row)
+    }
 })
 
 test('failed decoding falls back, and default failure is surfaced', async () => {
@@ -53,11 +105,24 @@ test('failed decoding falls back, and default failure is surfaced', async () => 
     onerror: (() => void) | undefined
     set src(value: string) {
       queueMicrotask(() => {
-        if (failAll || value.includes('a1-')) { this.onerror?.(); return }
-        const sprite = officialPack.sprites.find(s => value.endsWith(two(s).file))
-        const room = officialPack.rooms.flatMap(r => r.variants).find(r => value.endsWith(r.renderers['2d']!.file) || (r.renderers['2d']!.layers ?? []).some(l => value.endsWith(l.file)))
-        this.naturalWidth = sprite ? two(sprite).frame[0]*two(sprite).columns : room!.renderers['2d']!.size[0]
-        this.naturalHeight = sprite ? two(sprite).frame[1]*two(sprite).rows : room!.renderers['2d']!.size[1]
+        if (failAll || value.includes('a1-')) {
+          this.onerror?.()
+          return
+        }
+        const sprite = officialPack.sprites.find((s) => value.endsWith(two(s).file))
+        const room = officialPack.rooms
+          .flatMap((r) => r.variants)
+          .find(
+            (r) =>
+              value.endsWith(r.renderers['2d']!.file) ||
+              (r.renderers['2d']!.layers ?? []).some((l) => value.endsWith(l.file)),
+          )
+        this.naturalWidth = sprite
+          ? two(sprite).frame[0] * two(sprite).columns
+          : room!.renderers['2d']!.size[0]
+        this.naturalHeight = sprite
+          ? two(sprite).frame[1] * two(sprite).rows
+          : room!.renderers['2d']!.size[1]
         this.onload?.()
       })
     }
@@ -69,27 +134,44 @@ test('failed decoding falls back, and default failure is surfaced', async () => 
     expect(loaded.warning).toContain('缺失或损坏')
     failAll = true
     await expect(loadAppearance(defaultAppearance)).rejects.toThrow()
-  } finally { vi.unstubAllGlobals() }
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
 
 test('all eight independent official combinations resolve without changing input', () => {
-  for (const person of officialPack.people) for (const style of officialPack.styles) for (const room of officialPack.rooms) {
-    const selection = { version: 2, renderer: '2d', person: person.id, style: style.id, room: room.id }
-    const before = structuredClone(selection)
-    expect(resolveAppearance(selection).selection).toEqual(selection)
-    expect(selection).toEqual(before)
-  }
+  for (const person of officialPack.people)
+    for (const style of officialPack.styles)
+      for (const room of officialPack.rooms) {
+        const selection = { version: 2, renderer: '2d', person: person.id, style: style.id, room: room.id }
+        const before = structuredClone(selection)
+        expect(resolveAppearance(selection).selection).toEqual(selection)
+        expect(selection).toEqual(before)
+      }
 })
 
 test('invalid and missing selections use official defaults', () => {
   expect(resolveAppearance({}).selection).toEqual(defaultAppearance)
-  expect(resolveAppearance({ ...defaultAppearance, person: 'missing.person' }).selection).toEqual(defaultAppearance)
+  expect(resolveAppearance({ ...defaultAppearance, person: 'missing.person' }).selection).toEqual(
+    defaultAppearance,
+  )
   expect(appearanceSchema.safeParse({ ...defaultAppearance, script: 'bad' }).success).toBe(false)
 })
 
 test('a version 1 preference migrates to the 3D renderer and keeps its art', () => {
-  const migrated = migrateAppearance({ version: 1, person: 'official.river', style: 'official.a1', room: 'official.moon' })
-  expect(migrated).toEqual({ version: 2, renderer: '3d', person: 'official.river', style: 'official.a1', room: 'official.moon' })
+  const migrated = migrateAppearance({
+    version: 1,
+    person: 'official.river',
+    style: 'official.a1',
+    room: 'official.moon',
+  })
+  expect(migrated).toEqual({
+    version: 2,
+    renderer: '3d',
+    person: 'official.river',
+    style: 'official.a1',
+    room: 'official.moon',
+  })
   expect(migrateAppearance({ version: 9 }).renderer).toBe('3d')
 })
 
@@ -123,7 +205,10 @@ test('an invalid installed pack is skipped and the built-in pack still draws', (
     { id: 'official.home', manifest: officialPack, kind: 'builtin' },
   ])
   expect(registry.packs.map((p) => p.id)).toEqual(['official.home'])
-  const resolved = registry.resolve({ version: 2, renderer: '2d', person: 'official.sunny', style: 'official.a1', room: 'official.sunset' }, '2d')
+  const resolved = registry.resolve(
+    { version: 2, renderer: '2d', person: 'official.sunny', style: 'official.a1', room: 'official.sunset' },
+    '2d',
+  )
   expect(resolved.pack.id).toBe('official.home')
   expect(resolved.warning).toBe('')
 })
@@ -133,21 +218,53 @@ test('an installed pack replaces the official art and a removal falls back', () 
   manifest.id = 'test.pack'
   manifest.people = [{ id: 'test.person', name: '测试', body: 'human.standard', identity: 'test.human' }]
   manifest.styles = [{ id: 'test.style', name: '测试画风', scale: 'coarse' }]
-  manifest.sprites = [{
-    person: 'test.person', style: 'test.style', body: 'human.standard',
-    renderers: { '2d': { ...two(officialPack.sprites[0]), file: 'test.png' } },
-  }]
-  manifest.rooms = [{ ...officialPack.rooms[0], id: 'test.room', furniture: officialPack.rooms[0].furniture.map((f) => ({ ...f, renderers: { '2d': f.renderers['2d'] } })), variants: [{ style: 'test.style', body: 'human.standard', renderers: { '2d': { file: 'test-room.png', size: [480, 270] } } }] }]
+  manifest.sprites = [
+    {
+      person: 'test.person',
+      style: 'test.style',
+      body: 'human.standard',
+      renderers: { '2d': { ...two(officialPack.sprites[0]), file: 'test.png' } },
+    },
+  ]
+  manifest.rooms = [
+    {
+      ...officialPack.rooms[0],
+      id: 'test.room',
+      furniture: officialPack.rooms[0].furniture.map((f) => ({
+        ...f,
+        renderers: { '2d': f.renderers['2d'] },
+      })),
+      variants: [
+        {
+          style: 'test.style',
+          body: 'human.standard',
+          renderers: { '2d': { file: 'test-room.png', size: [480, 270] } },
+        },
+      ],
+    },
+  ]
   // A 2D-only pack cannot declare 3D anchor nodes.
   manifest.interactions.forEach((interaction) => delete interaction.node)
-  manifest.files = [{ path: 'test.png', sha256: 'a'.repeat(64), bytes: 10, mime: 'image/png' }, { path: 'test-room.png', sha256: 'b'.repeat(64), bytes: 10, mime: 'image/png' }]
+  manifest.files = [
+    { path: 'test.png', sha256: 'a'.repeat(64), bytes: 10, mime: 'image/png' },
+    { path: 'test-room.png', sha256: 'b'.repeat(64), bytes: 10, mime: 'image/png' },
+  ]
   const installed = { id: 'test.pack', manifest, kind: 'installed' as const }
-  const withPack = buildRegistry([installed, { id: 'official.home', manifest: officialPack, kind: 'builtin' }])
-  const chosen = withPack.resolve({ version: 2, renderer: '2d', person: 'test.person', style: 'test.style', room: 'test.room' }, '2d')
+  const withPack = buildRegistry([
+    installed,
+    { id: 'official.home', manifest: officialPack, kind: 'builtin' },
+  ])
+  const chosen = withPack.resolve(
+    { version: 2, renderer: '2d', person: 'test.person', style: 'test.style', room: 'test.room' },
+    '2d',
+  )
   expect(chosen.pack.id).toBe('test.pack')
   // Without the installed pack the same selection falls back to the official art.
   const withoutPack = buildRegistry([{ id: 'official.home', manifest: officialPack, kind: 'builtin' }])
-  const fallback = withoutPack.resolve({ version: 2, renderer: '2d', person: 'test.person', style: 'test.style', room: 'test.room' }, '2d')
+  const fallback = withoutPack.resolve(
+    { version: 2, renderer: '2d', person: 'test.person', style: 'test.style', room: 'test.room' },
+    '2d',
+  )
   expect(fallback.pack.id).toBe('official.home')
   expect(fallback.warning).toContain('不可用')
 })
@@ -201,7 +318,8 @@ function officialImageSize(url: string): [number, number] | undefined {
     for (const variant of room.variants) {
       const two = variant.renderers['2d']!
       if (url.endsWith(two.file)) return [two.size[0], two.size[1]]
-      for (const layer of two.layers ?? []) if (url.endsWith(layer.file)) return [layer.size[0], layer.size[1]]
+      for (const layer of two.layers ?? [])
+        if (url.endsWith(layer.file)) return [layer.size[0], layer.size[1]]
     }
   return undefined
 }
@@ -216,8 +334,7 @@ function fixtureImageSize(url: string): [number, number] | undefined {
     for (const variant of room.variants) {
       const two = variant.renderers['2d']!
       if (path === two.file) return two.size as [number, number]
-      for (const layer of two.layers ?? [])
-        if (path === layer.file) return layer.size as [number, number]
+      for (const layer of two.layers ?? []) if (path === layer.file) return layer.size as [number, number]
     }
   return undefined
 }
@@ -433,7 +550,17 @@ test('official 3D art is GLB for every person, room and furniture slot', () => {
     expect(three.builtin).toBeUndefined()
     expect(three.file).toBe(`models/person-${sprite.person.split('.')[1]}.glb`)
     expect(three.clips.map((clip) => clip.name)).toEqual([
-      'idle', 'walk', 'sit', 'work', 'rest', 'sleep', 'drink', 'wave', 'yay', 'stretch', 'cat',
+      'idle',
+      'walk',
+      'sit',
+      'work',
+      'rest',
+      'sleep',
+      'drink',
+      'wave',
+      'yay',
+      'stretch',
+      'cat',
     ])
     expect(three.nodes).toEqual({ root: [0.5, 1], head: [0.5, 0.92] })
   }
@@ -453,8 +580,16 @@ test('official 3D art is GLB for every person, room and furniture slot', () => {
   }
   const declared = new Set(officialPack.files.map((file) => file.path))
   expect([...declared].filter((path) => path.endsWith('.glb')).sort()).toEqual([
-    'models/cat.glb', 'models/cup.glb', 'models/desk.glb', 'models/person-river.glb', 'models/person-sunny.glb',
-    'models/plant.glb', 'models/room-moon.glb', 'models/room-sunset.glb', 'models/sofa.glb', 'models/souvenir.glb',
+    'models/cat.glb',
+    'models/cup.glb',
+    'models/desk.glb',
+    'models/person-river.glb',
+    'models/person-sunny.glb',
+    'models/plant.glb',
+    'models/room-moon.glb',
+    'models/room-sunset.glb',
+    'models/sofa.glb',
+    'models/souvenir.glb',
   ])
   expect(declared.has('a2-sunset-front.png') && declared.has('a2-moon-front.png')).toBe(true)
 })
@@ -467,7 +602,15 @@ test('switching clips cross-fades instead of blending every clip ever played', (
   const clip = (name: string, y: number) =>
     new T.AnimationClip(name, 1, [new T.VectorKeyframeTrack('root.position', [0, 1], [0, y, 0, 0, y, 0])])
   const mixer = new T.AnimationMixer(scene)
-  const model: PersonModel = { root: scene, mixer, clips: new Map([['idle', clip('idle', 1)], ['yay', clip('yay', 3)]]), nodes: new Map() }
+  const model: PersonModel = {
+    root: scene,
+    mixer,
+    clips: new Map([
+      ['idle', clip('idle', 1)],
+      ['yay', clip('yay', 3)],
+    ]),
+    nodes: new Map(),
+  }
   expect(playAction(model, ['idle'])).toBe('idle')
   mixer.update(1)
   expect(node.position.y).toBeCloseTo(1)

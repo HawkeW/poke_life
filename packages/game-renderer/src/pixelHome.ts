@@ -28,21 +28,31 @@ function drawLayers(ctx: CanvasRenderingContext2D, loaded: LoadedAppearance, ord
 }
 
 // Both preview and the real home use the same inert resources and behavior adapter.
-export function paintHome(ctx: CanvasRenderingContext2D, loaded: LoadedAppearance, action: AvatarAction, seconds: number) {
+export function paintHome(
+  ctx: CanvasRenderingContext2D,
+  loaded: LoadedAppearance,
+  action: AvatarAction,
+  seconds: number,
+) {
   ctx.imageSmoothingEnabled = false
   ctx.drawImage(loaded.roomImage, 0, 0, 480, 270)
   drawLayers(ctx, loaded, 'back')
   const anchor =
     loaded.room.anchors[
-      action === 'drink' || action === 'wave' || action === 'yay' || action === 'stretch' || action === 'cat'
+      action === 'drink' ||
+      action === 'wave' ||
+      action === 'yay' ||
+      action === 'stretch' ||
+      action === 'cat'
         ? 'idle'
         : action
     ]
   // The cat is painted into the room. Bring the reaching hand to its head
   // without lifting a rectangular copy of the floor and sofa over the sprite.
-  const cat = action === 'cat' && loaded.sprite.renderers['2d']?.clips.cat
-    ? loaded.room.furniture.find((f) => f.kind === 'cat')
-    : undefined
+  const cat =
+    action === 'cat' && loaded.sprite.renderers['2d']?.clips.cat
+      ? loaded.room.furniture.find((f) => f.kind === 'cat')
+      : undefined
   const left = cat ? cat.anchor[0] < 0.5 : action === 'walk' && Math.cos(seconds * 0.65) < 0
   const x = cat
     ? cat.anchor[0] * 480 + (left ? 46 : -46)
@@ -75,8 +85,16 @@ export function runPixelHome(
   let outdoor: WorldAdapter | undefined
   let outdoorCanvas: HTMLCanvasElement | undefined
   let growth = 0
-  let revision = 0, disposed = false, action = '', until = 0, gift = false, outside = false
-  let offsetX = 0, offsetY = 0, scale = 1, zoom = 1
+  let revision = 0,
+    disposed = false,
+    action = '',
+    until = 0,
+    gift = false,
+    outside = false
+  let offsetX = 0,
+    offsetY = 0,
+    scale = 1,
+    zoom = 1
   const hint = document.querySelector<HTMLElement>('#speech')!
   const back = document.querySelector<HTMLButtonElement>('#back')!
   const hotspotRoot = document.querySelector<HTMLElement>('#hotspots')!
@@ -84,7 +102,10 @@ export function runPixelHome(
   let giftTimer: ReturnType<typeof setTimeout> | undefined
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
 
-  function furnitureForSlot(manifest: LoadedAppearance['pack']['manifest'], slotId?: string): FurnitureSlotDef | undefined {
+  function furnitureForSlot(
+    manifest: LoadedAppearance['pack']['manifest'],
+    slotId?: string,
+  ): FurnitureSlotDef | undefined {
     if (!slotId || !loaded) return undefined
     for (const room of manifest.rooms) {
       const found = room.furniture.find((f) => f.id === slotId)
@@ -155,7 +176,15 @@ export function runPixelHome(
       },
       { registry },
     )
-    void outdoor.setAppearance(loaded?.selection ?? { version: 2, renderer: '3d', person: 'official.sunny', style: 'official.a2', room: 'official.sunset' })
+    void outdoor.setAppearance(
+      loaded?.selection ?? {
+        version: 2,
+        renderer: '3d',
+        person: 'official.sunny',
+        style: 'official.a2',
+        room: 'official.sunset',
+      },
+    )
     outdoor.goOutside()
   }
 
@@ -182,7 +211,8 @@ export function runPixelHome(
   resize()
   window.addEventListener('resize', resize)
   const click = (e: PointerEvent) => {
-    const x = (e.clientX - offsetX) / scale, y = (e.clientY - offsetY) / scale
+    const x = (e.clientX - offsetX) / scale,
+      y = (e.clientY - offsetY) / scale
     if (outside) {
       act('walk')
       return
@@ -202,7 +232,8 @@ export function runPixelHome(
     }
   }
   canvas.addEventListener('pointerup', click)
-  let animation = 0, prev = 0
+  let animation = 0,
+    prev = 0
   function frame(now: number) {
     animation = requestAnimationFrame(frame)
     if (document.hidden || outside || now - prev < 1000 / 12) return
@@ -227,17 +258,20 @@ export function runPixelHome(
         context.lineTo(150, 90)
         context.fill()
         paintPerson(context, loaded, 'walk', reduced ? 0 : now / 1000, 240, 220, 104)
-      } else paintHome(context, loaded, actionForMode(now < until ? action : 'type'), reduced ? 0 : now / 1000)
+      } else
+        paintHome(context, loaded, actionForMode(now < until ? action : 'type'), reduced ? 0 : now / 1000)
       if (gift && !outside) {
         const slot = loaded.room.furniture.find((f) => f.kind === 'souvenir')
-        const x = (slot?.anchor[0] ?? 0.375) * 480, y = (slot?.anchor[1] ?? 0.6) * 270
+        const x = (slot?.anchor[0] ?? 0.375) * 480,
+          y = (slot?.anchor[1] ?? 0.6) * 270
         context.fillStyle = '#8bd0d1'
         context.fillRect(x - 7, y + 12, 5, 8)
       }
       if (!outside && action === 'cat' && now < until) {
         const slot = loaded.room.furniture.find((f) => f.kind === 'cat')
         if (slot) {
-          const cx = slot.anchor[0] * 480, cy = slot.anchor[1] * 270
+          const cx = slot.anchor[0] * 480,
+            cy = slot.anchor[1] * 270
           context.fillStyle = '#ed967e'
           context.font = '12px sans-serif'
           context.fillText('♡', cx - 4, cy - 38 - (reduced ? 0 : Math.sin(now / 180) * 3))
@@ -246,7 +280,8 @@ export function runPixelHome(
       if (!outside) {
         const plant = loaded.room.furniture.find((f) => f.kind === 'plant')
         if (plant) {
-          const x = plant.anchor[0] * 480, y = plant.anchor[1] * 270
+          const x = plant.anchor[0] * 480,
+            y = plant.anchor[1] * 270
           context.fillStyle = '#477c4d'
           context.fillRect(x + 1, y - growth * 20, 2, growth * 20 + 4)
           if (growth > 0) {
@@ -255,7 +290,13 @@ export function runPixelHome(
           }
           if (growth >= 1) {
             context.fillStyle = '#f6bf80'
-            for (const [px, py] of [[-3, -14], [4, -14], [1, -18], [1, -10]]) context.fillRect(x + px - 1, y + py, 5, 5)
+            for (const [px, py] of [
+              [-3, -14],
+              [4, -14],
+              [1, -18],
+              [1, -10],
+            ])
+              context.fillRect(x + px - 1, y + py, 5, 5)
             context.fillStyle = '#f9e8a0'
             context.fillRect(x, y - 15, 4, 4)
           }
@@ -312,11 +353,14 @@ export function runPixelHome(
       clearTimeout(giftTimer)
       gift = false
       resize()
-      giftTimer = setTimeout(() => {
-        gift = true
-        resize()
-        done()
-      }, reduced ? 0 : 900)
+      giftTimer = setTimeout(
+        () => {
+          gift = true
+          resize()
+          done()
+        },
+        reduced ? 0 : 900,
+      )
     },
     reset() {
       if (outdoor) {

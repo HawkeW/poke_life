@@ -18,7 +18,9 @@ export type ObjectModel = {
   animations: T.AnimationClip[]
 }
 
-export async function loadGlb(url: string): Promise<{ scene: T.Group; animations: T.AnimationClip[]; nodes: Map<string, T.Object3D> }> {
+export async function loadGlb(
+  url: string,
+): Promise<{ scene: T.Group; animations: T.AnimationClip[]; nodes: Map<string, T.Object3D> }> {
   const gltf = await new GLTFLoader().loadAsync(url)
   const root = new T.Group()
   root.add(gltf.scene)

@@ -169,7 +169,9 @@ onUnmounted(() => {
     @contextmenu.prevent="toggleRest"
     aria-label="小满，拖动移动，双击打开小屋"
     title="拖动移动 · 双击打开小屋 · 右键小憩"
-  ><PixelPet :pose="pose" :paused="paused" /></button>
+  >
+    <PixelPet :pose="pose" :paused="paused" />
+  </button>
   <span v-if="pose === 'yay'" class="stars" aria-hidden="true">✦</span>
   <span v-if="pose === 'rest'" class="zzz" aria-hidden="true">z Z</span>
   <div v-if="reminder" id="actions" class="prompt">

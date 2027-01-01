@@ -35,7 +35,12 @@ button:focus-visible {
 #pet:active {
   cursor: grabbing;
 }
-#pet canvas { width: 192px; height: 192px; image-rendering: pixelated; pointer-events: none; }
+#pet canvas {
+  width: 192px;
+  height: 192px;
+  image-rendering: pixelated;
+  pointer-events: none;
+}
 output,
 #actions {
   position: absolute;

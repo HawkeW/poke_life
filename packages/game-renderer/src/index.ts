@@ -5,7 +5,13 @@ export * from './packs'
 export * from './adapter'
 export { runPixelHome, paintHome } from './pixelHome'
 import { officialRegistry } from './appearance.js'
-import { loadObjectModel, loadPersonModel, animatePerson, type ObjectModel, type PersonModel } from './model.js'
+import {
+  loadObjectModel,
+  loadPersonModel,
+  animatePerson,
+  type ObjectModel,
+  type PersonModel,
+} from './model.js'
 import {
   interactionFor,
   isBuiltinAdapter,
@@ -144,7 +150,9 @@ export function runWorld(
 
   function applyPackLabels(pack: PackManifest) {
     for (const marker of markers) {
-      const label = interactionFor(pack, marker.kind)?.label ?? MARKER_SPECS.find((s) => s.kind === marker.kind)!.fallback
+      const label =
+        interactionFor(pack, marker.kind)?.label ??
+        MARKER_SPECS.find((s) => s.kind === marker.kind)!.fallback
       marker.el.title = label
       marker.el.setAttribute('aria-label', label)
       if (marker.kind === 'exit') marker.el.textContent = label + ' ↗'
@@ -165,12 +173,16 @@ export function runWorld(
   function slotForKind(kind: Interaction): FurnitureSlotDef | undefined {
     const slotId = currentPack ? interactionFor(currentPack, kind)?.slot : undefined
     if (!slotId) return undefined
-    return currentRoom?.furniture.find((f) => f.id === slotId) ?? currentPack?.rooms.flatMap((r) => r.furniture).find((f) => f.id === slotId)
+    return (
+      currentRoom?.furniture.find((f) => f.id === slotId) ??
+      currentPack?.rooms.flatMap((r) => r.furniture).find((f) => f.id === slotId)
+    )
   }
   function replacedForKind(kind: Interaction) {
     const slot = slotForKind(kind)
     if (slot) return replacedSlots.get(slot.id)
-    if (kind === 'souvenir') return [...replacedSlots.values()].find((item) => item.slot.kind === 'souvenir')
+    if (kind === 'souvenir')
+      return [...replacedSlots.values()].find((item) => item.slot.kind === 'souvenir')
   }
   function markerPosition(kind: MarkerKind): T.Vector3 | undefined {
     if (kind === 'souvenir' && !souvenir.available) return undefined
@@ -239,7 +251,10 @@ export function runWorld(
   }
   function interact(kind: Interaction) {
     if (transition || souvenir.playing) return
-    if (kind === 'office' && onReturn) { onReturn(); return }
+    if (kind === 'office' && onReturn) {
+      onReturn()
+      return
+    }
     if (kind === 'walk') {
       azGoal = planet.center(az)
       return
@@ -252,7 +267,7 @@ export function runWorld(
     document.body.classList.add('travelling')
     act('travel')
   }
-  back.onclick = () => onReturn ? onReturn() : interact('office')
+  back.onclick = () => (onReturn ? onReturn() : interact('office'))
   function travel(now: number) {
     if (!transition) return
     const p = Math.min(1, (now - transition.start) / (reduced ? 80 : 970))
@@ -531,7 +546,9 @@ export function runWorld(
   return {
     renderer: '3d' as const,
     setAppearance,
-    goOutside() { interact('exit') },
+    goOutside() {
+      interact('exit')
+    },
     dispose() {
       disposed = true
       appearanceRevision++

@@ -174,7 +174,11 @@ const room3d = z.strictObject({
 export const packFileSchema = z.strictObject({
   path: packPath,
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
-  bytes: z.number().int().min(0).max(32 * 1024 * 1024),
+  bytes: z
+    .number()
+    .int()
+    .min(0)
+    .max(32 * 1024 * 1024),
   mime: packMime,
 })
 export type PackFile = z.infer<typeof packFileSchema>
@@ -320,14 +324,12 @@ export const packSchema = z
     const issue = (message: string, path?: (string | number)[]) =>
       ctx.addIssue({ code: 'custom', message, ...(path ? { path } : {}) })
     for (const group of [pack.styles, pack.people, pack.rooms, pack.interactions]) {
-      if (new Set(group.map((x) => x.id)).size !== group.length)
-        issue('资源 ID 重复')
+      if (new Set(group.map((x) => x.id)).size !== group.length) issue('资源 ID 重复')
     }
     const bodies = new Set(pack.people.map((p) => p.body))
     for (const sprite of pack.sprites) {
       const key = `${sprite.person}/${sprite.style}`
-      if (pack.sprites.filter((s) => `${s.person}/${s.style}` === key).length > 1)
-        issue('人物画风组合重复')
+      if (pack.sprites.filter((s) => `${s.person}/${s.style}` === key).length > 1) issue('人物画风组合重复')
       const person = pack.people.find((p) => p.id === sprite.person)
       if (!person || person.body !== sprite.body) issue('人物、体型或画风引用缺失')
       if (!pack.styles.some((s) => s.id === sprite.style)) issue('画风引用缺失')
@@ -355,9 +357,7 @@ export const packSchema = z
     if (furnitureDecl.size !== pack.slots.furniture.length) issue('家具槽位重复')
     for (const interaction of pack.interactions) {
       if (interaction.slot) {
-        const roomFurniture = new Set(
-          pack.rooms.flatMap((room) => room.furniture.map((f) => f.id)),
-        )
+        const roomFurniture = new Set(pack.rooms.flatMap((room) => room.furniture.map((f) => f.id)))
         if (!sceneIds.has(interaction.slot) && !roomFurniture.has(interaction.slot))
           issue('交互引用缺失', ['interactions'])
       }
@@ -367,8 +367,7 @@ export const packSchema = z
             room.variants.flatMap((variant) => Object.keys(variant.renderers['3d']?.nodes ?? {})),
           ),
         )
-        if (!declaredNodes.has(interaction.node))
-          issue('交互锚点未在房间 3D 节点中声明', ['interactions'])
+        if (!declaredNodes.has(interaction.node)) issue('交互锚点未在房间 3D 节点中声明', ['interactions'])
       }
     }
     const usedSlots = new Set<string>()
@@ -397,16 +396,14 @@ export const packSchema = z
         const three = variant.renderers['3d']
         if (two) {
           const layers = two.layers ?? []
-          if (new Set(layers.map((l) => l.id)).size !== layers.length)
-            issue('房间图层 ID 重复', ['rooms'])
+          if (new Set(layers.map((l) => l.id)).size !== layers.length) issue('房间图层 ID 重复', ['rooms'])
         }
         if (three && Boolean(three.file) === Boolean(three.builtin))
           issue('3D 房间必须且只能声明 GLB 文件或内置适配器之一', ['rooms'])
         if (!two && !three) issue('房间缺少渲染器资源', ['rooms'])
       }
     }
-    for (const id of furnitureDecl.keys())
-      if (!usedSlots.has(id)) issue('家具槽位没有对应家具', ['slots'])
+    for (const id of furnitureDecl.keys()) if (!usedSlots.has(id)) issue('家具槽位没有对应家具', ['slots'])
 
     const paths = new Set<string>()
     const declared = new Map<string, PackFile>()
@@ -463,9 +460,7 @@ export function parsePackManifest(input: unknown): PackManifest {
 // person and room, so a 2D-only pack still loads for the 2D renderer.
 export function packSupports(pack: PackManifest, renderer: RendererId) {
   const people = pack.sprites.filter((s) => s.renderers[renderer]).length
-  const rooms = pack.rooms.filter((r) =>
-    r.variants.some((v) => v.renderers[renderer]),
-  ).length
+  const rooms = pack.rooms.filter((r) => r.variants.some((v) => v.renderers[renderer])).length
   return { people, rooms, compatible: people > 0 && rooms > 0 }
 }
 
