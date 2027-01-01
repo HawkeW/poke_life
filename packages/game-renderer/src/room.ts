@@ -363,17 +363,20 @@ export function furnish(scene: T.Object3D) {
 }
 
 export function dailyFlower(scene: T.Object3D) {
+  // `pot` is the whole flower. `potBody` is only the pot, so a pack that ships a
+  // GLB for the plant slot replaces the pot and keeps the growing stem.
   const pot = group(scene, -2.45, 0, 2.12)
-  pot.rotation.y = 0.74
-  cyl(pot, 0x67b3bf, 0, 0.279, 0, 0.419, 0.54, 0.319)
-  cyl(pot, cream, 0, 0.533, 0, 0.465, 0.135)
-  cyl(pot, 0x84482b, 0, 0.6, 0, 0.4, 0.025)
+  const potBody = group(pot)
+  potBody.rotation.y = 0.74
+  cyl(potBody, 0x67b3bf, 0, 0.279, 0, 0.419, 0.54, 0.319)
+  cyl(potBody, cream, 0, 0.533, 0, 0.465, 0.135)
+  cyl(potBody, 0x84482b, 0, 0.6, 0, 0.4, 0.025)
   for (const side of [-1, 1]) {
-    ball(pot, dark, 0.119 * side, 0.315, 0.367, 0.025, 0.045, 0.02)
-    ball(pot, 0xffae97, 0.204 * side, 0.278, 0.328, 0.046, 0.026, 0.024)
+    ball(potBody, dark, 0.119 * side, 0.315, 0.367, 0.025, 0.045, 0.02)
+    ball(potBody, 0xffae97, 0.204 * side, 0.278, 0.328, 0.046, 0.026, 0.024)
   }
   line(
-    pot,
+    potBody,
     dark,
     [
       [-0.045, 0.28, 0.384],
@@ -382,8 +385,9 @@ export function dailyFlower(scene: T.Object3D) {
     ],
     0.012,
   )
-  shade(scene, -2.45, 0.014, 2.12, 1.6, 1.3)
+  shade(potBody, 0, 0.014, 0, 1.6, 1.3)
   const stem = group(pot, 0, 0.61, 0)
+  stem.rotation.y = 0.74
   line(
     stem,
     0x569b4a,
@@ -411,6 +415,7 @@ export function dailyFlower(scene: T.Object3D) {
   const bud = ball(stem, gold, -0.023, 1, 0, 0.125, 0.154, 0.125)
   return {
     pot,
+    potBody,
     grow(cups: number, goal: number) {
       const scale = Math.min(cups / goal, 1)
       stem.scale.set(0.62 + scale * 0.38, 0.38 + 0.62 * scale, 0.62 + scale * 0.38)

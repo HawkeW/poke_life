@@ -1,7 +1,7 @@
 [
   {
     "name": "default-3d",
-    "detail": "renderer 3d, WebGL2 true, 654 sampled colours in 1280x860, pack official.home"
+    "detail": "renderer 3d, WebGL2 true, 689 sampled colours in 1280x860, pack official.home"
   },
   {
     "name": "switch-3d-keeps-progress",
@@ -17,7 +17,7 @@
   },
   {
     "name": "external-pack-3d",
-    "detail": "3D GLB person/room/furniture loaded for test.replace; scene hash 4ba2bbc2d4788736 -> 6f41bcd746ed9a16; 2D sprite person.png, room room.png, layers room-front.png"
+    "detail": "3D GLB person/room/furniture loaded for test.replace; scene hash d16c6d742d19ba70 -> 8413677ae9c35d1c; 2D sprite person.png, room room.png, layers room-front.png"
   },
   {
     "name": "2d-optional",
@@ -53,7 +53,7 @@
   },
   {
     "name": "official-2d-option",
-    "detail": "renderer 2d with official.sunny / official.a1 / official.sunset rendered 380 sampled colours"
+    "detail": "renderer 2d with official.sunny / official.a1 / official.sunset rendered 378 sampled colours"
   },
   {
     "name": "plant-growth",

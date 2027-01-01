@@ -29,7 +29,7 @@
           "name": "测试替换包 · 蓝衣人和星夜小屋",
           "version": "1.0.0",
           "enabled": true,
-          "installedAt": "2027-01-01T00:31:57.938577900+08:00",
+          "installedAt": "2027-01-01T08:12:19.024283900+08:00",
           "files": 8
         },
         "registry": [
@@ -57,12 +57,12 @@
           "room": "test.room",
           "webgl": true
         },
-        "hash": "c14d3be01fa942f2",
+        "hash": "5a544c42656ba9ad",
         "stats": {
           "width": 1100,
           "height": 740,
-          "colors": 309,
-          "bright": 38376
+          "colors": 310,
+          "bright": 38375
         }
       },
       "pack2d": {
@@ -81,12 +81,12 @@
           "room": "test.room",
           "webgl": false
         },
-        "hash": "7565f2838e574ce2",
+        "hash": "366e1ac0cefe79f9",
         "stats": {
           "width": 1100,
           "height": 740,
-          "colors": 305,
-          "bright": 26067
+          "colors": 300,
+          "bright": 26077
         },
         "exitLabel": "测试出门 ↗"
       }
@@ -106,7 +106,7 @@
             "name": "测试替换包 · 蓝衣人和星夜小屋",
             "version": "1.0.0",
             "enabled": true,
-            "installedAt": "2027-01-01T00:31:57.938577900+08:00",
+            "installedAt": "2027-01-01T08:12:19.024283900+08:00",
             "files": 8
           }
         ],
@@ -134,7 +134,7 @@
             "name": "测试替换包 · 蓝衣人和星夜小屋",
             "version": "1.0.0",
             "enabled": false,
-            "installedAt": "2027-01-01T00:31:57.938577900+08:00",
+            "installedAt": "2027-01-01T08:12:19.024283900+08:00",
             "files": 8
           }
         ]
@@ -168,7 +168,7 @@
     },
     {
       "name": "default-3d",
-      "detail": "renderer 3d, WebGL2 true, pack official.home; 636 sampled colours; cups 1"
+      "detail": "renderer 3d, WebGL2 true, pack official.home; 664 sampled colours; cups 1"
     },
     {
       "name": "pack-import",
@@ -180,7 +180,7 @@
     },
     {
       "name": "external-pack-3d",
-      "detail": "3D GLB person/room/furniture loaded for test.replace; scene hash 0e39ddab0d7b7132 -> c14d3be01fa942f2"
+      "detail": "3D GLB person/room/furniture loaded for test.replace; scene hash fb9fdbe76c0c87c7 -> 5a544c42656ba9ad"
     },
     {
       "name": "2d-optional",

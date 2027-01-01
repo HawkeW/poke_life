@@ -97,7 +97,7 @@ export function runWorld(
   indoor.add(procedural)
   const { cup, deskGroup, setTime, door } = furnish(procedural)
   setTime(new Date())
-  const flower = dailyFlower(procedural)
+  const flower = dailyFlower(indoor)
   const friend = pet(procedural)
   const seat = new T.Group()
   seat.rotation.y = 0.46
@@ -513,7 +513,9 @@ export function runWorld(
         replacedKinds.add(item.slot.kind)
       }
       friend.cat.visible = !replacedKinds.has('cat')
-      flower.pot.visible = !replacedKinds.has('plant')
+      flower.potBody.visible = !replacedKinds.has('plant')
+      // The stem keeps growing on a GLB pot; with neither pot it would float.
+      flower.pot.visible = procedural.visible || replacedKinds.has('plant')
       if (replacedKinds.has('souvenir')) souvenir.drop.visible = false
       deskGroup.visible = !replacedKinds.has('desk')
       currentPack = resolved.pack.manifest

@@ -1,6 +1,6 @@
 # .pokepack ZIP 资源包规范 v2
 
-`.pokepack` 是本地 ZIP 资源包，用于替换人物形象、动作、房间和家具，并同时服务 3D 与 2D 渲染器。官方资源 `apps/desktop/public/packs/official/` 与导入的外部包使用同一份清单契约和同一个加载器；官方程序化 3D 场景以 `builtin: "human-v1" | "office-v1"` 适配器保留在包边界内。
+`.pokepack` 是本地 ZIP 资源包，用于替换人物形象、动作、房间和家具，并同时服务 3D 与 2D 渲染器。官方资源 `apps/desktop/public/packs/official/` 与导入的外部包使用同一份清单契约和同一个加载器；官方 3D 槽位现全部指向 GLB `file`，程序化 `builtin: "human-v1" | "office-v1"` 适配器仍保留在包边界内，供外部包或未替换槽位使用。
 
 - 契约唯一校验定义：`packages/contracts/src/pack.ts`（`schemaVersion: 2`），并有 `packages/contracts/src/pack.test.ts` 覆盖。
 - 原生导入与字节校验：`apps/desktop/src-tauri/src/packs.rs`（Rust 侧独立镜像 schema，不依赖前端校验）。
@@ -65,4 +65,4 @@ renderer 专属 payload：
 
 ## 官方资源现状与资产制作
 
-官方 2D 占位由 `python apps/desktop/tools/make-appearance.py` 确定性生成（Pillow 12；旧的重复 `person()` 已合并为单一函数，连续两次重建字节一致）。3D 官方内容仍为 `builtin` 程序化适配器。A2 精灵/房间与 GLB 最终美术需另开 MiniMax-M4 对话制作，精确尺寸、命名、动作、锚点、坐标、材质与交付路径见 [v0.6.0 资产 Brief](v0.6.0-asset-brief.md)。
+官方最终素材（v0.6.0）由 MiniMax-M4 会话产出脚本生成，并统一经 `python apps/desktop/tools/make-appearance.py` 确定性重建（Pillow 12；连续两次重建与工作树逐字节一致）：`pixel_a2.py` 绘制 A2 精致像素精灵、960×540 房间底图与 `a2-*-front.png` 前景层；`models3d.py` 建模并关键帧化 3D 人物、房间与家具；`glbkit.py` 写出 glTF 2.0 二进制 GLB（内嵌 baseColor/ORM 贴图、无外部 URI）。清单中 4 个 sprite 的 3D、2 个房间变体的 3D 与 6 个家具槽位均为 `file`（`models/person-{sunny,river}.glb`、`models/room-{sunset,moon}.glb`、`models/{desk,sofa,cup,cat,plant,souvenir}.glb`），A2 房间带 `order: "front"` 前景层。精确规格、实测哈希与遗留项见 [v0.6.0 验收记录](verification/v0.6.0.md)；资产规范见 [v0.6.0 资产 Brief](v0.6.0-asset-brief.md)。

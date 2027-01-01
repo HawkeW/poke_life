@@ -1,18 +1,35 @@
-"""Deterministic original pixel assets; no concept image is embedded or sampled.
+"""Deterministic original assets for the official pack; no concept image is embedded or sampled.
+
 Run: python apps/desktop/tools/make-appearance.py (Pillow 12).
+Writes the A1 coarse pixel art, the A2 fine pixel art (pixel_a2.py), the 3D
+GLB models (models3d.py, glbkit.py), manifest.json and officialManifest.ts.
 """
 from pathlib import Path
 import hashlib
 import json
-import math
+import sys
 from PIL import Image, ImageDraw
+
+sys.dont_write_bytecode = True  # keep the tools directory free of __pycache__
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import models3d
+import pixel_a2
 
 ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / 'apps/desktop/public/packs/official'
+MODELS = OUT / 'models'
 OUT.mkdir(parents=True, exist_ok=True)
+MODELS.mkdir(parents=True, exist_ok=True)
 
 def room(style, moon):
-    s = 1 if style == 'a1' else 2
+    """Room backgrounds. A1 keeps the coarse grid; A2 is painted at 960x540."""
+    if style == 'a2':
+        file = f'a2-{"moon" if moon else "sunset"}.png'
+        pixel_a2.paint_room(moon).save(OUT / file)
+        front = f'a2-{"moon" if moon else "sunset"}-front.png'
+        pixel_a2.paint_front(moon).save(OUT / front)
+        return file, [960, 540], front
+    s = 1
     W,H = 480*s,270*s
     im = Image.new('RGB', (W,H))
     d = ImageDraw.Draw(im)
@@ -92,22 +109,17 @@ def room(style, moon):
     r((290,215,313,226),'#bd8051');r((306,207,316,219),'#d6995a')
     r((307,204,309,210),'#d6995a');r((314,204,316,210),'#d6995a')
     r((310,212,311,213),'#393438');line((290,219,282,214),'#a66a43',3)
-    if s==2:
-        # Fine pixel texturing is authored on the finer grid, never blurred.
-        for y in range(188*s,H,4):
-            for x in range(0,W,17):
-                if (x*13+y*7)%5==0: d.line((x,y,x+8,y),fill='#bc895b' if not moon else '#8b6e78')
-        for y in range(147*s,205*s,4):
-            for x in range(346*s,460*s,7):
-                if (x+y)%3==0:d.point((x,y),fill='#749177')
-        for x in range(130*s,350*s,9): d.line((x,163*s,x+27,185*s),fill='#d3a17e' if not moon else '#b5b7b2')
     file=f'{style}-{"moon" if moon else "sunset"}.png'
     im.save(OUT/file)
-    return file,[W,H]
+    return file,[W,H],None
 
 def person(style, alternate):
-    """Articulated original silhouettes, with extra half-grid details for A2."""
-    s = 1 if style == 'a1' else 2
+    """Articulated original silhouettes: A1 on the coarse grid, A2 from the fine pixel rig."""
+    if style == 'a2':
+        file = f'a2-{"river" if alternate else "sunny"}.png'
+        pixel_a2.person_sheet(alternate).save(OUT / file)
+        return file, [96, 128]
+    s = 1
     W,H=48*s,64*s
     sheet=Image.new('RGBA',(W*4,H*11))
     ink='#322b32'; skin='#d49b79' if alternate else '#efb58f'
@@ -201,78 +213,91 @@ def person(style, alternate):
           line([(23,9),(27,10),(28,12)],light_hair)
           line([(26,15),(28,15)],ink)
           rect((27,16,28,18),ink)
-          if s==2:rect((27,16,27.5,16.5),'#fff2da')
           line([(28,21),(30,20)],'#a45c4c')
           line([(19,18),(21,17),(21,20)],'#b87960')
-        if s==2:
-          # Fine-grid fabric seams and directional highlights, not a blur filter.
-          if not curled:
-            line([(17,31),(16.5,35),(17,38)],'#ffe6a9' if not alternate else '#d1e4e2',.5)
-            line([(28,31),(28.5,35),(27.5,38)],shade,.5)
-            for x in (20,22,24):line([(x,36),(x+1,36.5)],'#efcf82' if not alternate else '#a6c9ce',.5)
-            for x,y in legs:line([(x-1,y-1),(x+2,y-1)],'#90a5a0',.5)
-          else:line([(23,39),(25,40),(27,40)],'#ffdda0' if not alternate else '#c0dcdf',.5)
         sheet.paste(im,(f*W,row*H))
     file=f'{style}-{"river" if alternate else "sunny"}.png'
     sheet.save(OUT/file)
     return file,[W,H]
 
 # The manifest is versioned and shared by every renderer. The common slots name
-# their 2D occlusion rectangle and their 3D placement; the procedural 3D scene is
-# a bundled adapter, so a GLB pack can replace every slot through the same schema.
+# their 2D occlusion rectangle and their 3D placement; every 3D slot now points
+# at a GLB file, and the procedural adapters stay available to external packs.
 CLIPS = ('idle','walk','sit','work','rest','sleep','drink','wave','yay','stretch','cat')
-def furniture(id, kind, anchor, occludes, rect, position, node):
-    return dict(
-        id=id, kind=kind, anchor=anchor, occludes=occludes,
-        renderers={
-            '2d': dict(rect=rect),
-            '3d': dict(builtin='office-v1', position=position, node=node),
-        })
+# Clip length in seconds and declared frame rate, matching the GLB keyframes.
+CLIP_TIMES = dict(idle=(4, 3), walk=(0.6667, 6), sit=(4, 3), work=(1, 3), rest=(4, 3), sleep=(6, 3),
+                  drink=(2, 3), wave=(1.2, 3), yay=(0.8, 6), stretch=(3.2, 3), cat=(1.2, 3))
+def furniture(id, kind, anchor, occludes, rect, model, position, node, rotation=None):
+    three = dict(file=f'models/{model}.glb', position=position, node=node)
+    if rotation:
+        three['rotation'] = rotation
+    return dict(id=id, kind=kind, anchor=anchor, occludes=occludes, renderers={'2d': dict(rect=rect), '3d': three})
 
 FURNITURE = [
-    furniture('official.desk', 'desk', [.16,.734], True, [.048,.637,.245,.03], [-0.63,0,-0.46], 'desk'),
-    furniture('official.sofa', 'sofa', [.82,.8], True, [.706,.715,.27,.07], [2.5,0,0.4], 'sofa'),
-    furniture('official.cup', 'cup', [.16,.7], False, [0,0,0,0], [1.57,1.48,0.63], 'cup'),
-    furniture('official.cat', 'cat', [.72,.83], False, [0,0,0,0], [2.59,0,1.05], 'cat'),
-    furniture('official.flower', 'plant', [.71,.53], False, [0,0,0,0], [-2.45,0.6,2.12], 'flower'),
-    furniture('official.souvenir', 'souvenir', [.375,.61], False, [0,0,0,0], [-0.06,1.42,1.49], 'souvenir'),
+    furniture('official.desk', 'desk', [.16,.734], True, [.048,.637,.245,.03], 'desk', [-0.63,0,-0.46], 'desk', [0,0.46,0]),
+    furniture('official.sofa', 'sofa', [.82,.8], True, [.706,.715,.27,.07], 'sofa', [2.5,0,0.4], 'sofa'),
+    furniture('official.cup', 'cup', [.16,.7], False, [0,0,0,0], 'cup', [1.57,1.48,0.63], 'cup'),
+    furniture('official.cat', 'cat', [.72,.83], False, [0,0,0,0], 'cat', [2.59,0,1.05], 'cat'),
+    furniture('official.flower', 'plant', [.71,.53], False, [0,0,0,0], 'plant', [-2.45,0.6,2.12], 'flower', [0,0.74,0]),
+    furniture('official.souvenir', 'souvenir', [.375,.61], False, [0,0,0,0], 'souvenir', [-0.06,1.42,1.49], 'souvenir'),
 ]
 ANCHORS = dict(idle=[.49,.85], walk=[.49,.85], sit=[.16,.734], work=[.16,.734], rest=[.82,.8], sleep=[.82,.8])
 
 def file_entry(name):
     path = OUT / name
-    return dict(path=name, sha256=hashlib.sha256(path.read_bytes()).hexdigest(), bytes=path.stat().st_size, mime='image/png')
+    return dict(path=name, sha256=hashlib.sha256(path.read_bytes()).hexdigest(), bytes=path.stat().st_size,
+                mime='model/gltf-binary' if name.endswith('.glb') else 'image/png')
 
+def write_model(name, doc):
+    (MODELS / f'{name}.glb').write_bytes(doc.write())
+    return f'models/{name}.glb'
+
+people = {}
 sprites=[]
+for alternate in (False,True):
+    who = 'river' if alternate else 'sunny'
+    people[who] = write_model(f'person-{who}', models3d.build_person(who))
 for style in ('a1','a2'):
     for alternate in (False,True):
+        who = 'river' if alternate else 'sunny'
         file,frame=person(style,alternate)
         sprites.append(dict(
-            person='official.river' if alternate else 'official.sunny',
+            person=f'official.{who}',
             style=f'official.{style}',
             body='human.standard',
             renderers={
                 '2d': dict(file=file, frame=frame, columns=4, rows=11, transparent=True,
                            directions=['right'], mirrorLeft=True, anchor=[.5,.97], seat=[.5,.72],
                            clips={a: dict(row=i, frames=4, fps=6 if a=='walk' else 3) for i,a in enumerate(CLIPS)}),
-                '3d': dict(builtin='human-v1',
-                           clips=[dict(name=a, start=float(i*4), end=float(i*4+3), fps=6 if a=='walk' else 3) for i,a in enumerate(CLIPS)],
+                '3d': dict(file=people[who],
+                           clips=[dict(name=a, start=0.0, end=CLIP_TIMES[a][0], fps=CLIP_TIMES[a][1]) for a in CLIPS],
                            nodes={'root':[.5,1], 'head':[.5,.92]}),
             }))
 rooms=[]
 for moon in (False,True):
+    theme = 'moon' if moon else 'sunset'
+    room_model = write_model(f'room-{theme}', models3d.build_room(moon))
     variants=[]
     for style in ('a1','a2'):
-        file,size=room(style,moon)
+        file,size,front=room(style,moon)
+        two = dict(file=file, size=size)
+        if front:
+            two['layers'] = [dict(id=f'official.a2.{theme}.front', file=front, size=size, order='front')]
         variants.append(dict(style=f'official.{style}', body='human.standard', renderers={
-            '2d': dict(file=file, size=size),
-            '3d': dict(builtin='office-v1', nodes={'root':[.5,.5], 'door':[.92,.78], 'desk':[.16,.73]}),
+            '2d': two,
+            '3d': dict(file=room_model, nodes={'root':[.5,.5], 'door':[.92,.78], 'desk':[.16,.73]}),
         }))
-    rooms.append(dict(id='official.moon' if moon else 'official.sunset',
-        name='月光公寓' if moon else '夕阳公寓',
+    rooms.append(dict(id=f'official.{theme}', name='月光公寓' if moon else '夕阳公寓',
         anchors=ANCHORS, furniture=FURNITURE, variants=variants))
+for item in FURNITURE:
+    write_model(item['renderers']['3d']['file'].split('/')[-1][:-4], getattr(models3d, 'build_' + item['kind'].replace('plant', 'plant'))())
 
-files = sorted({s['renderers']['2d']['file'] for s in sprites} | {v['renderers']['2d']['file'] for r in rooms for v in r['variants']})
+files = sorted({s['renderers']['2d']['file'] for s in sprites}
+               | {v['renderers']['2d']['file'] for r in rooms for v in r['variants']}
+               | {l['file'] for r in rooms for v in r['variants'] for l in v['renderers']['2d'].get('layers', [])}
+               | {s['renderers']['3d']['file'] for s in sprites}
+               | {v['renderers']['3d']['file'] for r in rooms for v in r['variants']}
+               | {f['renderers']['3d']['file'] for r in rooms for f in r['furniture']})
 manifest = dict(
     schemaVersion=2,
     id='official.home',
@@ -298,4 +323,4 @@ manifest = dict(
 text=json.dumps(manifest,ensure_ascii=False,indent=2,sort_keys=False)+'\n'
 (OUT/'manifest.json').write_text(text,encoding='utf8',newline='\n')
 (ROOT/'packages/game-renderer/src/officialManifest.ts').write_text('// Generated by apps/desktop/tools/make-appearance.py; do not edit.\nexport const officialManifest = '+text,encoding='utf8',newline='\n')
-print('Generated four transparent spritesheets, four independent room backgrounds and one versioned manifest.')
+print('Generated two A1 and two A2 spritesheets, four room backgrounds, two foreground layers, ten GLB models and one versioned manifest.')

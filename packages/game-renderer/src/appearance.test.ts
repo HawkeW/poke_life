@@ -2,6 +2,7 @@ import { expect, test, vi } from 'vitest'
 import { appearanceSchema, packSchema, migrateAppearance, defaultAppearance, actionChain } from '@poke-life/contracts'
 import { officialPack, resolveAppearance, actionForMode, loadAppearance, loadPreview, paintPerson, buildRegistry, clip2dFor, type LoadedAppearance } from './appearance'
 import { paintHome } from './pixelHome'
+import { playAction, type PersonModel } from './model'
 
 const two = (sprite: (typeof officialPack.sprites)[number]) => sprite.renderers['2d']!
 
@@ -40,7 +41,7 @@ test('failed decoding falls back, and default failure is surfaced', async () => 
       queueMicrotask(() => {
         if (failAll || value.includes('a1-')) { this.onerror?.(); return }
         const sprite = officialPack.sprites.find(s => value.endsWith(two(s).file))
-        const room = officialPack.rooms.flatMap(r => r.variants).find(r => value.endsWith(r.renderers['2d']!.file))
+        const room = officialPack.rooms.flatMap(r => r.variants).find(r => value.endsWith(r.renderers['2d']!.file) || (r.renderers['2d']!.layers ?? []).some(l => value.endsWith(l.file)))
         this.naturalWidth = sprite ? two(sprite).frame[0]*two(sprite).columns : room!.renderers['2d']!.size[0]
         this.naturalHeight = sprite ? two(sprite).frame[1]*two(sprite).rows : room!.renderers['2d']!.size[1]
         this.onload?.()
@@ -122,7 +123,7 @@ test('an installed pack replaces the official art and a removal falls back', () 
     person: 'test.person', style: 'test.style', body: 'human.standard',
     renderers: { '2d': { ...two(officialPack.sprites[0]), file: 'test.png' } },
   }]
-  manifest.rooms = [{ ...officialPack.rooms[0], id: 'test.room', variants: [{ style: 'test.style', body: 'human.standard', renderers: { '2d': { file: 'test-room.png', size: [480, 270] } } }] }]
+  manifest.rooms = [{ ...officialPack.rooms[0], id: 'test.room', furniture: officialPack.rooms[0].furniture.map((f) => ({ ...f, renderers: { '2d': f.renderers['2d'] } })), variants: [{ style: 'test.style', body: 'human.standard', renderers: { '2d': { file: 'test-room.png', size: [480, 270] } } }] }]
   // A 2D-only pack cannot declare 3D anchor nodes.
   manifest.interactions.forEach((interaction) => delete interaction.node)
   manifest.files = [{ path: 'test.png', sha256: 'a'.repeat(64), bytes: 10, mime: 'image/png' }, { path: 'test-room.png', sha256: 'b'.repeat(64), bytes: 10, mime: 'image/png' }]
@@ -144,6 +145,7 @@ test('a pack that only ships 2D art is refused by the 3D renderer', () => {
   for (const room of manifest.rooms) for (const variant of room.variants) delete variant.renderers['3d']
   for (const room of manifest.rooms) for (const f of room.furniture) delete f.renderers['3d']
   manifest.interactions.forEach((interaction) => delete interaction.node)
+  manifest.files = manifest.files.filter((file) => file.path.endsWith('.png'))
   const registry = buildRegistry([
     { id: 'two.only', manifest, kind: 'installed' },
     { id: 'official.home', manifest: officialPack, kind: 'builtin' },
@@ -185,6 +187,7 @@ function officialImageSize(url: string): [number, number] | undefined {
     for (const variant of room.variants) {
       const two = variant.renderers['2d']!
       if (url.endsWith(two.file)) return [two.size[0], two.size[1]]
+      for (const layer of two.layers ?? []) if (url.endsWith(layer.file)) return [layer.size[0], layer.size[1]]
     }
   return undefined
 }
@@ -402,9 +405,65 @@ test('2D loading keeps the selection renderer and reads official art through lay
   try {
     const loaded = await loadAppearance(defaultAppearance)
     expect(loaded.selection).toEqual(defaultAppearance)
-    expect(loaded.layers).toEqual([])
+    expect(loaded.layers.map((layer) => layer.order)).toEqual(['front'])
+    expect(loaded.variant.renderers['2d']!.layers?.[0].file).toBe('a2-sunset-front.png')
     expect(loaded.warning).toBe('')
   } finally {
     vi.unstubAllGlobals()
   }
+})
+
+test('official 3D art is GLB for every person, room and furniture slot', () => {
+  for (const sprite of officialPack.sprites) {
+    const three = sprite.renderers['3d']!
+    expect(three.builtin).toBeUndefined()
+    expect(three.file).toBe(`models/person-${sprite.person.split('.')[1]}.glb`)
+    expect(three.clips.map((clip) => clip.name)).toEqual([
+      'idle', 'walk', 'sit', 'work', 'rest', 'sleep', 'drink', 'wave', 'yay', 'stretch', 'cat',
+    ])
+    expect(three.nodes).toEqual({ root: [0.5, 1], head: [0.5, 0.92] })
+  }
+  for (const room of officialPack.rooms) {
+    for (const variant of room.variants) {
+      const three = variant.renderers['3d']!
+      expect(three.builtin).toBeUndefined()
+      expect(three.file).toBe(`models/room-${room.id.split('.')[1]}.glb`)
+      expect(Object.keys(three.nodes)).toEqual(['root', 'door', 'desk'])
+    }
+    for (const furniture of room.furniture) {
+      const three = furniture.renderers['3d']!
+      expect(three.builtin).toBeUndefined()
+      expect(three.file).toBe(`models/${furniture.kind === 'plant' ? 'plant' : furniture.kind}.glb`)
+      expect(three.node).toBeTruthy()
+    }
+  }
+  const declared = new Set(officialPack.files.map((file) => file.path))
+  expect([...declared].filter((path) => path.endsWith('.glb')).sort()).toEqual([
+    'models/cat.glb', 'models/cup.glb', 'models/desk.glb', 'models/person-river.glb', 'models/person-sunny.glb',
+    'models/plant.glb', 'models/room-moon.glb', 'models/room-sunset.glb', 'models/sofa.glb', 'models/souvenir.glb',
+  ])
+  expect(declared.has('a2-sunset-front.png') && declared.has('a2-moon-front.png')).toBe(true)
+})
+
+test('switching clips cross-fades instead of blending every clip ever played', () => {
+  const scene = new T.Group()
+  const node = new T.Object3D()
+  node.name = 'root'
+  scene.add(node)
+  const clip = (name: string, y: number) =>
+    new T.AnimationClip(name, 1, [new T.VectorKeyframeTrack('root.position', [0, 1], [0, y, 0, 0, y, 0])])
+  const mixer = new T.AnimationMixer(scene)
+  const model: PersonModel = { root: scene, mixer, clips: new Map([['idle', clip('idle', 1)], ['yay', clip('yay', 3)]]), nodes: new Map() }
+  expect(playAction(model, ['idle'])).toBe('idle')
+  mixer.update(1)
+  expect(node.position.y).toBeCloseTo(1)
+  expect(playAction(model, ['yay'])).toBe('yay')
+  mixer.update(1)
+  expect(node.position.y).toBeCloseTo(3)
+  // Back to idle: only idle may drive the node once the fade has finished.
+  expect(playAction(model, ['idle'])).toBe('idle')
+  mixer.update(1)
+  expect(node.position.y).toBeCloseTo(1)
+  const actions = (mixer as unknown as { _actions: { getEffectiveWeight(): number }[] })._actions
+  expect(actions.filter((action) => action.getEffectiveWeight() > 0)).toHaveLength(1)
 })

@@ -50,6 +50,18 @@ export async function loadObjectModel(url: string): Promise<ObjectModel> {
   return { root: loaded.scene, nodes: loaded.nodes, animations: loaded.animations }
 }
 
+// The action that is currently cross-fading out. Without this the mixer keeps
+// every clip that was ever started at full weight and blends them all together.
+const outgoing = new WeakMap<PersonModel, T.AnimationAction>()
+
+function crossFade(model: PersonModel, clip: T.AnimationClip) {
+  const next = model.mixer.clipAction(clip)
+  const previous = outgoing.get(model)
+  if (previous && previous !== next) previous.fadeOut(0.2)
+  next.reset().fadeIn(0.2).play()
+  outgoing.set(model, next)
+}
+
 // Picks the clip for an action along the shared fallback chain, then plays it.
 export function playAction(model: PersonModel, chain: readonly AvatarAction[]) {
   const find = (action: AvatarAction) =>
@@ -59,12 +71,12 @@ export function playAction(model: PersonModel, chain: readonly AvatarAction[]) {
   for (const key of chain) {
     const clip = find(key)
     if (!clip) continue
-    model.mixer.clipAction(clip).reset().fadeIn(0.2).play()
+    crossFade(model, clip)
     return clip.name
   }
   const first = model.clips.values().next().value
   if (!first) return undefined
-  model.mixer.clipAction(first).reset().fadeIn(0.2).play()
+  crossFade(model, first)
   return first.name
 }
 

@@ -216,72 +216,72 @@
           }
         },
         "3d": {
-          "builtin": "human-v1",
+          "file": "models/person-sunny.glb",
           "clips": [
             {
               "name": "idle",
               "start": 0.0,
-              "end": 3.0,
+              "end": 4,
               "fps": 3
             },
             {
               "name": "walk",
-              "start": 4.0,
-              "end": 7.0,
+              "start": 0.0,
+              "end": 0.6667,
               "fps": 6
             },
             {
               "name": "sit",
-              "start": 8.0,
-              "end": 11.0,
+              "start": 0.0,
+              "end": 4,
               "fps": 3
             },
             {
               "name": "work",
-              "start": 12.0,
-              "end": 15.0,
+              "start": 0.0,
+              "end": 1,
               "fps": 3
             },
             {
               "name": "rest",
-              "start": 16.0,
-              "end": 19.0,
+              "start": 0.0,
+              "end": 4,
               "fps": 3
             },
             {
               "name": "sleep",
-              "start": 20.0,
-              "end": 23.0,
+              "start": 0.0,
+              "end": 6,
               "fps": 3
             },
             {
               "name": "drink",
-              "start": 24.0,
-              "end": 27.0,
+              "start": 0.0,
+              "end": 2,
               "fps": 3
             },
             {
               "name": "wave",
-              "start": 28.0,
-              "end": 31.0,
+              "start": 0.0,
+              "end": 1.2,
               "fps": 3
             },
             {
               "name": "yay",
-              "start": 32.0,
-              "end": 35.0,
-              "fps": 3
+              "start": 0.0,
+              "end": 0.8,
+              "fps": 6
             },
             {
               "name": "stretch",
-              "start": 36.0,
-              "end": 39.0,
+              "start": 0.0,
+              "end": 3.2,
               "fps": 3
             },
             {
               "name": "cat",
-              "start": 40.0,
-              "end": 43.0,
+              "start": 0.0,
+              "end": 1.2,
               "fps": 3
             }
           ],
@@ -383,72 +383,72 @@
           }
         },
         "3d": {
-          "builtin": "human-v1",
+          "file": "models/person-river.glb",
           "clips": [
             {
               "name": "idle",
               "start": 0.0,
-              "end": 3.0,
+              "end": 4,
               "fps": 3
             },
             {
               "name": "walk",
-              "start": 4.0,
-              "end": 7.0,
+              "start": 0.0,
+              "end": 0.6667,
               "fps": 6
             },
             {
               "name": "sit",
-              "start": 8.0,
-              "end": 11.0,
+              "start": 0.0,
+              "end": 4,
               "fps": 3
             },
             {
               "name": "work",
-              "start": 12.0,
-              "end": 15.0,
+              "start": 0.0,
+              "end": 1,
               "fps": 3
             },
             {
               "name": "rest",
-              "start": 16.0,
-              "end": 19.0,
+              "start": 0.0,
+              "end": 4,
               "fps": 3
             },
             {
               "name": "sleep",
-              "start": 20.0,
-              "end": 23.0,
+              "start": 0.0,
+              "end": 6,
               "fps": 3
             },
             {
               "name": "drink",
-              "start": 24.0,
-              "end": 27.0,
+              "start": 0.0,
+              "end": 2,
               "fps": 3
             },
             {
               "name": "wave",
-              "start": 28.0,
-              "end": 31.0,
+              "start": 0.0,
+              "end": 1.2,
               "fps": 3
             },
             {
               "name": "yay",
-              "start": 32.0,
-              "end": 35.0,
-              "fps": 3
+              "start": 0.0,
+              "end": 0.8,
+              "fps": 6
             },
             {
               "name": "stretch",
-              "start": 36.0,
-              "end": 39.0,
+              "start": 0.0,
+              "end": 3.2,
               "fps": 3
             },
             {
               "name": "cat",
-              "start": 40.0,
-              "end": 43.0,
+              "start": 0.0,
+              "end": 1.2,
               "fps": 3
             }
           ],
@@ -550,72 +550,72 @@
           }
         },
         "3d": {
-          "builtin": "human-v1",
+          "file": "models/person-sunny.glb",
           "clips": [
             {
               "name": "idle",
               "start": 0.0,
-              "end": 3.0,
+              "end": 4,
               "fps": 3
             },
             {
               "name": "walk",
-              "start": 4.0,
-              "end": 7.0,
+              "start": 0.0,
+              "end": 0.6667,
               "fps": 6
             },
             {
               "name": "sit",
-              "start": 8.0,
-              "end": 11.0,
+              "start": 0.0,
+              "end": 4,
               "fps": 3
             },
             {
               "name": "work",
-              "start": 12.0,
-              "end": 15.0,
+              "start": 0.0,
+              "end": 1,
               "fps": 3
             },
             {
               "name": "rest",
-              "start": 16.0,
-              "end": 19.0,
+              "start": 0.0,
+              "end": 4,
               "fps": 3
             },
             {
               "name": "sleep",
-              "start": 20.0,
-              "end": 23.0,
+              "start": 0.0,
+              "end": 6,
               "fps": 3
             },
             {
               "name": "drink",
-              "start": 24.0,
-              "end": 27.0,
+              "start": 0.0,
+              "end": 2,
               "fps": 3
             },
             {
               "name": "wave",
-              "start": 28.0,
-              "end": 31.0,
+              "start": 0.0,
+              "end": 1.2,
               "fps": 3
             },
             {
               "name": "yay",
-              "start": 32.0,
-              "end": 35.0,
-              "fps": 3
+              "start": 0.0,
+              "end": 0.8,
+              "fps": 6
             },
             {
               "name": "stretch",
-              "start": 36.0,
-              "end": 39.0,
+              "start": 0.0,
+              "end": 3.2,
               "fps": 3
             },
             {
               "name": "cat",
-              "start": 40.0,
-              "end": 43.0,
+              "start": 0.0,
+              "end": 1.2,
               "fps": 3
             }
           ],
@@ -717,72 +717,72 @@
           }
         },
         "3d": {
-          "builtin": "human-v1",
+          "file": "models/person-river.glb",
           "clips": [
             {
               "name": "idle",
               "start": 0.0,
-              "end": 3.0,
+              "end": 4,
               "fps": 3
             },
             {
               "name": "walk",
-              "start": 4.0,
-              "end": 7.0,
+              "start": 0.0,
+              "end": 0.6667,
               "fps": 6
             },
             {
               "name": "sit",
-              "start": 8.0,
-              "end": 11.0,
+              "start": 0.0,
+              "end": 4,
               "fps": 3
             },
             {
               "name": "work",
-              "start": 12.0,
-              "end": 15.0,
+              "start": 0.0,
+              "end": 1,
               "fps": 3
             },
             {
               "name": "rest",
-              "start": 16.0,
-              "end": 19.0,
+              "start": 0.0,
+              "end": 4,
               "fps": 3
             },
             {
               "name": "sleep",
-              "start": 20.0,
-              "end": 23.0,
+              "start": 0.0,
+              "end": 6,
               "fps": 3
             },
             {
               "name": "drink",
-              "start": 24.0,
-              "end": 27.0,
+              "start": 0.0,
+              "end": 2,
               "fps": 3
             },
             {
               "name": "wave",
-              "start": 28.0,
-              "end": 31.0,
+              "start": 0.0,
+              "end": 1.2,
               "fps": 3
             },
             {
               "name": "yay",
-              "start": 32.0,
-              "end": 35.0,
-              "fps": 3
+              "start": 0.0,
+              "end": 0.8,
+              "fps": 6
             },
             {
               "name": "stretch",
-              "start": 36.0,
-              "end": 39.0,
+              "start": 0.0,
+              "end": 3.2,
               "fps": 3
             },
             {
               "name": "cat",
-              "start": 40.0,
-              "end": 43.0,
+              "start": 0.0,
+              "end": 1.2,
               "fps": 3
             }
           ],
@@ -849,13 +849,18 @@
               ]
             },
             "3d": {
-              "builtin": "office-v1",
+              "file": "models/desk.glb",
               "position": [
                 -0.63,
                 0,
                 -0.46
               ],
-              "node": "desk"
+              "node": "desk",
+              "rotation": [
+                0,
+                0.46,
+                0
+              ]
             }
           }
         },
@@ -877,7 +882,7 @@
               ]
             },
             "3d": {
-              "builtin": "office-v1",
+              "file": "models/sofa.glb",
               "position": [
                 2.5,
                 0,
@@ -905,7 +910,7 @@
               ]
             },
             "3d": {
-              "builtin": "office-v1",
+              "file": "models/cup.glb",
               "position": [
                 1.57,
                 1.48,
@@ -933,7 +938,7 @@
               ]
             },
             "3d": {
-              "builtin": "office-v1",
+              "file": "models/cat.glb",
               "position": [
                 2.59,
                 0,
@@ -961,13 +966,18 @@
               ]
             },
             "3d": {
-              "builtin": "office-v1",
+              "file": "models/plant.glb",
               "position": [
                 -2.45,
                 0.6,
                 2.12
               ],
-              "node": "flower"
+              "node": "flower",
+              "rotation": [
+                0,
+                0.74,
+                0
+              ]
             }
           }
         },
@@ -989,7 +999,7 @@
               ]
             },
             "3d": {
-              "builtin": "office-v1",
+              "file": "models/souvenir.glb",
               "position": [
                 -0.06,
                 1.42,
@@ -1013,7 +1023,7 @@
               ]
             },
             "3d": {
-              "builtin": "office-v1",
+              "file": "models/room-sunset.glb",
               "nodes": {
                 "root": [
                   0.5,
@@ -1040,10 +1050,21 @@
               "size": [
                 960,
                 540
+              ],
+              "layers": [
+                {
+                  "id": "official.a2.sunset.front",
+                  "file": "a2-sunset-front.png",
+                  "size": [
+                    960,
+                    540
+                  ],
+                  "order": "front"
+                }
               ]
             },
             "3d": {
-              "builtin": "office-v1",
+              "file": "models/room-sunset.glb",
               "nodes": {
                 "root": [
                   0.5,
@@ -1111,13 +1132,18 @@
               ]
             },
             "3d": {
-              "builtin": "office-v1",
+              "file": "models/desk.glb",
               "position": [
                 -0.63,
                 0,
                 -0.46
               ],
-              "node": "desk"
+              "node": "desk",
+              "rotation": [
+                0,
+                0.46,
+                0
+              ]
             }
           }
         },
@@ -1139,7 +1165,7 @@
               ]
             },
             "3d": {
-              "builtin": "office-v1",
+              "file": "models/sofa.glb",
               "position": [
                 2.5,
                 0,
@@ -1167,7 +1193,7 @@
               ]
             },
             "3d": {
-              "builtin": "office-v1",
+              "file": "models/cup.glb",
               "position": [
                 1.57,
                 1.48,
@@ -1195,7 +1221,7 @@
               ]
             },
             "3d": {
-              "builtin": "office-v1",
+              "file": "models/cat.glb",
               "position": [
                 2.59,
                 0,
@@ -1223,13 +1249,18 @@
               ]
             },
             "3d": {
-              "builtin": "office-v1",
+              "file": "models/plant.glb",
               "position": [
                 -2.45,
                 0.6,
                 2.12
               ],
-              "node": "flower"
+              "node": "flower",
+              "rotation": [
+                0,
+                0.74,
+                0
+              ]
             }
           }
         },
@@ -1251,7 +1282,7 @@
               ]
             },
             "3d": {
-              "builtin": "office-v1",
+              "file": "models/souvenir.glb",
               "position": [
                 -0.06,
                 1.42,
@@ -1275,7 +1306,7 @@
               ]
             },
             "3d": {
-              "builtin": "office-v1",
+              "file": "models/room-moon.glb",
               "nodes": {
                 "root": [
                   0.5,
@@ -1302,10 +1333,21 @@
               "size": [
                 960,
                 540
+              ],
+              "layers": [
+                {
+                  "id": "official.a2.moon.front",
+                  "file": "a2-moon-front.png",
+                  "size": [
+                    960,
+                    540
+                  ],
+                  "order": "front"
+                }
               ]
             },
             "3d": {
-              "builtin": "office-v1",
+              "file": "models/room-moon.glb",
               "nodes": {
                 "root": [
                   0.5,
@@ -1352,28 +1394,100 @@
       "mime": "image/png"
     },
     {
+      "path": "a2-moon-front.png",
+      "sha256": "0257b08efb8a9be62d4fa41cb626314563b89b4b9e40172f823a7941d2e132ec",
+      "bytes": 3841,
+      "mime": "image/png"
+    },
+    {
       "path": "a2-moon.png",
-      "sha256": "39172efd59297f98e3d48c74d8e5525fc61f57d45ed9635203de82a0425d6dfb",
-      "bytes": 14434,
+      "sha256": "7421a8e5e4e5fb51f0960970a1f7a75221b8dc4629bb7e97ff4e3393adeef434",
+      "bytes": 36180,
       "mime": "image/png"
     },
     {
       "path": "a2-river.png",
-      "sha256": "6ca43295a2b8408ed95d09c388587f4de80c0c42cf993ca318a2aa3b4c17b54a",
-      "bytes": 33591,
+      "sha256": "965b4d236d326ba7ae5eaea5933c433ad5fe5d21b30eb89d4471db7488396610",
+      "bytes": 57161,
       "mime": "image/png"
     },
     {
       "path": "a2-sunny.png",
-      "sha256": "940979f1e8fdb6d299f61b5ed4834d11e10981d16a84d3dfcdc93f1c78c63fe4",
-      "bytes": 33289,
+      "sha256": "60a62e9fb46c33373bb422c874281fc1e219551d838b3f9206812111f1cc4a19",
+      "bytes": 55859,
+      "mime": "image/png"
+    },
+    {
+      "path": "a2-sunset-front.png",
+      "sha256": "dbde9a0abeb86ac1b38cb5800d8ec8b355a5fed9255797de0b66163e08e26d02",
+      "bytes": 3837,
       "mime": "image/png"
     },
     {
       "path": "a2-sunset.png",
-      "sha256": "a30de6c49b6da99f4e76f34735ae2480f52d117c734b5f74d83a9de194c3c270",
-      "bytes": 14742,
+      "sha256": "f7000c7e45e3854bcba2f4fb6bee016e286f3ae6103d8f5519c88b2caac4846e",
+      "bytes": 33606,
       "mime": "image/png"
+    },
+    {
+      "path": "models/cat.glb",
+      "sha256": "8b3c348b0f36225609bb4be76764a0f4abca32547681469b09ee8b2cc6b1491d",
+      "bytes": 184960,
+      "mime": "model/gltf-binary"
+    },
+    {
+      "path": "models/cup.glb",
+      "sha256": "e8737ff51e40634b62e27e0c2155f3d1c32cdfd517539bd1b401c6275a2b1c41",
+      "bytes": 34228,
+      "mime": "model/gltf-binary"
+    },
+    {
+      "path": "models/desk.glb",
+      "sha256": "2634167ed7792c4564b1ebbd9c08dc7c2d27abb2075634c7f6296073caf96746",
+      "bytes": 241436,
+      "mime": "model/gltf-binary"
+    },
+    {
+      "path": "models/person-river.glb",
+      "sha256": "e1493a9a25ed6c82b9868bf2ea9f3b3575706b386e4cfe11e74ac3d70c3e8df5",
+      "bytes": 725316,
+      "mime": "model/gltf-binary"
+    },
+    {
+      "path": "models/person-sunny.glb",
+      "sha256": "c99ce79c4c13f36765fe5bb629f3a47ebe60c6b9f182d290068f3fef01f1ff0c",
+      "bytes": 658124,
+      "mime": "model/gltf-binary"
+    },
+    {
+      "path": "models/plant.glb",
+      "sha256": "7a8653bcc6b6e6e37caefa78917c865f543ef7f738eecc6333692ae33c314f53",
+      "bytes": 79496,
+      "mime": "model/gltf-binary"
+    },
+    {
+      "path": "models/room-moon.glb",
+      "sha256": "8921c66cec87507b9ee673ba0fb47195052d649c5be57b3c20b5de1c2d01b335",
+      "bytes": 757348,
+      "mime": "model/gltf-binary"
+    },
+    {
+      "path": "models/room-sunset.glb",
+      "sha256": "c94195effcc41eea19d3c288ea7005b323b9fb3501e2d04100ffaa857731c6fa",
+      "bytes": 757964,
+      "mime": "model/gltf-binary"
+    },
+    {
+      "path": "models/sofa.glb",
+      "sha256": "c8d184b016050c13dd4954050b6c0222f2c3e4c916ff5e7b7c509e638d918dd6",
+      "bytes": 210440,
+      "mime": "model/gltf-binary"
+    },
+    {
+      "path": "models/souvenir.glb",
+      "sha256": "84d14a819cc5bc873011c4927f6708167b4c126f49f477d52d38756631b347cc",
+      "bytes": 44812,
+      "mime": "model/gltf-binary"
     }
   ]
 }
